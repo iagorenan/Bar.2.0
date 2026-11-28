@@ -29,6 +29,12 @@ const entities = Object.fromEntries(entityNames.map((name) => [name, entityApi(n
 
 export const mesaApi = {
   entities,
+  stock: {
+    adjust: async (input) => {
+      const response = await request("/api/stock/adjust", { method: "POST", body: JSON.stringify(input) });
+      return response;
+    },
+  },
   auth: {
     hasToken: () => typeof window !== "undefined" && window.localStorage.getItem(SESSION_MARKER) === "1",
     async me() { return request("/api/auth/me"); },
