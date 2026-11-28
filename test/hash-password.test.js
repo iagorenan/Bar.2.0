@@ -3,8 +3,8 @@ import crypto from "node:crypto";
 import { hashPassword, verifyPassword } from "../src/lib/db.server.js";
 
 describe("hashPassword / verifyPassword (unit)", () => {
-  it("gera salt:hash no formato correto", () => {
-    const stored = hashPassword("senha-teste");
+  it("gera salt:hash no formato correto", async () => {
+    const stored = await hashPassword("senha-teste");
     const [salt, hash] = stored.split(":");
     expect(salt).toBeTruthy();
     expect(hash).toBeTruthy();

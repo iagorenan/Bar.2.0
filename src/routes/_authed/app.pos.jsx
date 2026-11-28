@@ -2,13 +2,14 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Bell, Check } from "lucide-react";
+import { Bell, Check, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { mesaApi } from "@/lib/client";
 import { useWorkspace } from "@/lib/workspace";
 import { useCart } from "@/lib/useCart";
 import { createStaffOrder, registerPayment } from "@/lib/server/workspace";
 import { brl, callLabel, centsToInput, methodLabel, toCents } from "@/lib/format";
+import { printReceipt } from "@/lib/print-receipt";
 import PageHeader from "@/components/common/PageHeader";
 import CartPanel from "@/components/pos/CartPanel";
 import ProductOptionsDialog from "@/components/pos/ProductOptionsDialog";
@@ -106,6 +107,7 @@ function PosPage() {
       try {
         await receive({ data: { orderId: order.id, amountCents: order.totalCents, method } });
         toast.success(`Venda ${order.code} registrada e paga.`);
+        printReceipt({ establishment, order, method, lines: cart.lines });
       } catch (paymentError) {
         toast.warning(
           `Venda ${order.code} registrada, mas o pagamento ficou pendente: ${paymentError?.message || "registre em Pagamentos."}`,
