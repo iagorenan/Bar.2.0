@@ -1,27 +1,14 @@
 import { useEffect, useState } from "react";
-import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ArrowUpRight, ArrowDownRight } from "lucide-react";
-import { useWorkspace } from "@/lib/workspace";
+import { mesaApi } from "@/lib/client";
 
-const empty = {
-  quantity: 1,
-  direction: "in",
-};
-
-export default function StockMovementDialog({
-  open,
-  product,
-  onClose,
-  onSaved,
-}) {
-  const [form, setForm] = useState(empty);
+export default function StockMovementDialog({ open, product, direction = "in", onClose, onSaved }) {
+  const [form, setForm] = useState({ quantity: 1, direction });
   const [saving, setSaving] = useState(false);
-  const establishment = useWorkspace();
 
   useEffect(() => {
     if (!open) return;
@@ -36,9 +23,7 @@ export default function StockMovementDialog({
       const result = await mesaApi.stock.adjust({
         data: { productId: product.id, quantity: Math.round(amount), direction: form.direction },
       });
-      toast.success(
-        `Saldo atualizado para ${result.stock} ${product.unit_measure || "un."}.`,
-      );
+      toast.success(`Saldo atualizado para ${result.stock} ${product.unit_measure || "un."}.`);
       setSaving(false);
       onClose();
       onSaved();
@@ -52,9 +37,7 @@ export default function StockMovementDialog({
     <Dialog open={open} onClose={onClose}>
       <DialogContent className="space-y-4">
         <DialogTitle>
-          {form.direction === "in"
-            ? `Entrada de estoque — ${product?.name}`
-            : `Saída de estoque — ${product?.name}`}
+          {form.direction === "in" ? `Entrada de estoque — ${product?.name}` : `Saída de estoque — ${product?.name}`}
         </DialogTitle>
 
         <div className="space-y-3">
@@ -68,18 +51,10 @@ export default function StockMovementDialog({
             value={form.quantity}
             onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) })}
             className="w-full"
-            disabled={true}
           />
           <p className="text-[10px] text-muted-foreground">
             Este ajuste atualizará o estoque do produto.
           </p>
-
-          {form.direction === "in" && (
-            <Label>Entrada</Label>
-          )}
-          {form.direction === "out" && (
-            <Label>Saída</Label>
-          )}
         </div>
 
         <div>
