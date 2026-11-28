@@ -1,0 +1,1 @@
+SELECT id, data, lookup_email FROM mesa_records WHERE entity_type = 'User' AND JSON_UNQUOTE(JSON_EXTRACT(data,'$.role')) = 'admin';

@@ -1,0 +1,198 @@
+﻿import { createFileRoute } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { useState } from "react";
+import { toast } from "sonner";
+import { mesaApi } from "@/lib/client";
+import { useWorkspace } from "@/lib/workspace";
+import { changePlan } from "@/lib/server/workspace";
+import { brl, formatDate, invoiceStatus, subscriptionLabel } from "@/lib/format";
+import PageHeader from "@/components/common/PageHeader";
+import StatCard from "@/components/common/StatCard";
+import StatusPill from "@/components/common/StatusPill";
+import { Button } from "@/components/ui/button";
+import { DELIVERY_PROVIDERS } from "@/lib/delivery-integrations";
+
+export const Route = createFileRoute("/_authed/app/settings_/subscription")({
+  component: SubscriptionPage,
+  head: () => ({ meta: [{ title: "Minha assinatura · MesaOS" }] }),
+});
+
+function SubscriptionPage() {
+  const { subscription, plan, organization, establishments, integrations, refresh } = useWorkspace();
+  const requestChange = useServerFn(changePlan);
+  const [cycle, setCycle] = useState("monthly");
+  const [busy, setBusy] = useState(false);
+
+  const { data: plans = [] } = useQuery({
+    queryKey: ["plans"],
+    queryFn: async () => (await mesaApi.entities.Plan.list({ sort: "sort_order" })).filter((item) => item.status === "active"),
+  });
+
+  const { data: invoices = [], refetch: refetchInvoices } = useQuery({
+    queryKey: ["invoices", organization?.id],
+    enabled: Boolean(organization?.id),
+    queryFn: async () => {
+      const page = await mesaApi.entities.SubscriptionInvoice.filter(
+        { organization_id: organization.id },
+        { sort: "-due_at", limit: 24 },
+      );
+      return page.items;
+    },
+  });
+
+  const change = async (planId) => {
+    setBusy(true);
+    try {
+      const result = await requestChange({ data: { planId, billingCycle: cycle } });
+      toast.success(`Plano alterado. Cobrança de ${brl(result.amountCents)} gerada.`);
+      refresh();
+      refetchInvoices();
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível alterar o plano.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const features = plan?.features || [];
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Conta"
+        title="Minha assinatura"
+        description="Plano contratado, limites e histórico de cobranças do MesaOS."
+      />
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard label="Plano" value={plan?.name || "—"} hint={subscription ? subscriptionLabel[subscription.status]?.label : "sem assinatura"} />
+        <StatCard label="Mensalidade" value={brl(subscription?.amount_cents || 0)} hint={subscription?.billing_cycle === "annual" ? "ciclo anual" : "ciclo mensal"} tone="primary" />
+        <StatCard
+          label="Próxima cobrança"
+          value={formatDate(subscription?.next_billing_at)}
+          hint={subscription?.status === "TRIALING" ? "fim do período de teste" : "renovação automática"}
+        />
+        <StatCard
+          label="Estabelecimentos"
+          value={`${establishments.length}/${plan?.establishment_limit ?? 1}`}
+          hint={`até ${plan?.user_limit ?? 3} usuários`}
+        />
+      </div>
+
+      <div className="mt-5 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+        <section className="rounded-xl border border-border bg-card">
+          <header className="flex items-center justify-between border-b border-border px-4 py-3">
+            <h2 className="text-[13px] font-medium">Cobranças</h2>
+            <span className="text-[11px] text-muted-foreground">{invoices.length}</span>
+          </header>
+          {invoices.length === 0 ? (
+            <p className="px-4 py-10 text-center text-[12.5px] text-muted-foreground">
+              Nenhuma cobrança emitida. Durante o teste não há faturamento.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border/70">
+              {invoices.map((invoice) => (
+                <li key={invoice.id} className="flex items-center justify-between gap-2 px-4 py-3">
+                  <div>
+                    <p className="text-[12.5px] font-medium">{invoice.reference || "Mensalidade"}</p>
+                    <p className="text-[10.5px] text-muted-foreground">vence {formatDate(invoice.due_at)}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <StatusPill map={invoiceStatus} value={invoice.status} />
+                    <span className="num text-[12.5px]">{brl(invoice.amount_cents)}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="rounded-xl border border-border bg-card p-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-[13px] font-medium">Alterar plano</h2>
+            <div className="flex rounded-full border border-border p-0.5">
+              {["monthly", "annual"].map((key) => (
+                <button
+                  key={key}
+                  onClick={() => setCycle(key)}
+                  className={`rounded-full px-2.5 py-1 text-[10.5px] ${cycle === key ? "bg-foreground text-background" : "text-muted-foreground"}`}
+                >
+                  {key === "monthly" ? "mensal" : "anual"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-3 space-y-2">
+            {plans
+              .filter((p) => p.status !== "archived")
+              .map((option) => {
+                const price = cycle === "annual" ? option.annual_price_cents : option.monthly_price_cents;
+                const current = plan?.id === option.id;
+                return (
+                  <div
+                    key={option.id}
+                    className={`rounded-xl border p-3 ${current ? "border-primary bg-primary/5" : "border-border"}`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <p className="text-[12.5px] font-medium">{option.name}</p>
+                      <span className="num text-[12px] text-muted-foreground">{brl(price)}</span>
+                    </div>
+                    <p className="mt-0.5 text-[10.5px] text-muted-foreground">
+                      {option.establishment_limit} estabelecimento(s) · {option.user_limit} usuários
+                    </p>
+                    {current ? (
+                      <p className="mt-2 text-[10.5px] uppercase tracking-[0.12em] text-primary">plano atual</p>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="mt-2 w-full rounded-full"
+                        disabled={busy}
+                        onClick={() => change(option.id)}
+                      >
+                        trocar para {option.name}
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+          <p className="mt-3 text-[10.5px] leading-relaxed text-muted-foreground">
+            A troca gera uma cobrança pendente. O acesso completo é liberado quando o financeiro do MesaOS confirma o
+            pagamento — a confirmação nunca acontece só pela interface.
+          </p>
+        </section>
+      </div>
+
+      <section className="mt-4 rounded-xl border border-border bg-card px-4 py-3">
+        <p className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Add-ons e integrações</p>
+        <p className="mt-1 text-xs text-muted-foreground">Conectores externos ficam em sandbox até que a configuração seja validada pelo servidor.</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {DELIVERY_PROVIDERS.map((provider) => {
+            const current = integrations.find((item) => item.provider_key === provider.key);
+            return <div key={provider.key} className="rounded-lg border border-border/70 p-3">
+              <div className="flex items-center justify-between gap-2"><span className="text-sm font-medium">{provider.name}</span><StatusPill status={current?.status || "sandbox"} /></div>
+              <p className="mt-1 text-[11px] text-muted-foreground">Pedidos, catálogo, status, estoque e webhooks</p>
+              <Button variant="outline" size="sm" className="mt-3 rounded-full" disabled>Configurar em breve</Button>
+            </div>;
+          })}
+        </div>
+      </section>
+
+      {features.length > 0 && (
+        <section className="mt-4 rounded-xl border border-border bg-card px-4 py-3">
+          <p className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Módulos incluídos</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {features.map((feature) => (
+              <span key={feature} className="rounded-full bg-secondary px-2.5 py-0.5 text-[10.5px] text-foreground/70">
+                {feature}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

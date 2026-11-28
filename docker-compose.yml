@@ -1,0 +1,78 @@
+
+name: mesaos
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-mesaos}
+      MYSQL_USER: ${MYSQL_USER:-mesaos}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mesaos_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$${MYSQL_USER} --password=$${MYSQL_PASSWORD}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-mesaos}
+      MYSQL_USER: ${MYSQL_USER:-mesaos}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      MESAOS_ADMIN_EMAIL: ${MESAOS_ADMIN_EMAIL:-}
+      MESAOS_ADMIN_PASSWORD: ${MESAOS_ADMIN_PASSWORD:-}
+      MESAOS_DEMO_RESTAURANT_EMAIL: ${MESAOS_DEMO_RESTAURANT_EMAIL:-}
+      MESAOS_DEMO_RESTAURANT_PASSWORD: ${MESAOS_DEMO_RESTAURANT_PASSWORD:-}
+      CONNECTTEF_API_BASE_URL: ${CONNECTTEF_API_BASE_URL:-https://api.connecttef.com.br}
+      CONNECTTEF_API_KEY: ${CONNECTTEF_API_KEY:-}
+      CONNECTTEF_DOCUMENT: ${CONNECTTEF_DOCUMENT:-}
+      CONNECTTEF_SMARTPOS_ID: ${CONNECTTEF_SMARTPOS_ID:-}
+      IFOOD_CLIENT_ID: ${IFOOD_CLIENT_ID:-}
+      IFOOD_CLIENT_SECRET: ${IFOOD_CLIENT_SECRET:-}
+      IFOOD_WEBHOOK_SECRET: ${IFOOD_WEBHOOK_SECRET:-}
+      UBER_EATS_CLIENT_ID: ${UBER_EATS_CLIENT_ID:-}
+      UBER_EATS_CLIENT_SECRET: ${UBER_EATS_CLIENT_SECRET:-}
+      UBER_EATS_WEBHOOK_SECRET: ${UBER_EATS_WEBHOOK_SECRET:-}
+      NINETY_NINE_FOOD_CLIENT_ID: ${NINETY_NINE_FOOD_CLIENT_ID:-}
+      NINETY_NINE_FOOD_CLIENT_SECRET: ${NINETY_NINE_FOOD_CLIENT_SECRET:-}
+      NINETY_NINE_FOOD_WEBHOOK_SECRET: ${NINETY_NINE_FOOD_WEBHOOK_SECRET:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-MesaOS <onboarding@resend.dev>}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3000}
+    ports:
+      - "${APP_PORT:-3000}:3000"
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      PMA_HOST: mysql
+      PMA_PORT: 3306
+      PMA_ARBITRARY: 0
+      UPLOAD_LIMIT: 64M
+    ports:
+      - "127.0.0.1:8080:80"
+
+volumes:
+  mesaos_mysql:

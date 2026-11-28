@@ -1,0 +1,10 @@
+node_modules
+.output
+.tanstack
+.mysql-data
+.mysql-final
+.mysql-local
+.mysql-retry
+.env
+.git
+npm-debug.log*

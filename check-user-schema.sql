@@ -1,0 +1,1 @@
+SELECT id, email, role, staff_role, password_hash FROM mesa_records WHERE entity_type = 'User';

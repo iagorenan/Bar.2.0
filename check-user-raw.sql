@@ -1,0 +1,1 @@
+SELECT id, data FROM mesa_records WHERE entity_type = 'User';

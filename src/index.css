@@ -1,0 +1,120 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 38 40% 97%;
+    --foreground: 20 14% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 20 14% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 20 14% 11%;
+    --primary: 16 66% 42%;
+    --primary-foreground: 40 40% 98%;
+    --secondary: 34 26% 92%;
+    --secondary-foreground: 20 14% 16%;
+    --muted: 36 24% 93%;
+    --muted-foreground: 24 8% 42%;
+    --accent: 34 32% 94%;
+    --accent-foreground: 20 14% 16%;
+    --destructive: 0 66% 46%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 34 16% 87%;
+    --input: 34 16% 85%;
+    --ring: 16 66% 42%;
+    --chart-1: 16 66% 42%;
+    --chart-2: 158 32% 34%;
+    --chart-3: 40 62% 52%;
+    --chart-4: 20 14% 24%;
+    --chart-5: 12 42% 62%;
+    --radius: 0.75rem;
+    --font-heading: "Fraunces", ui-serif, Georgia, serif;
+    --font-display: "Fraunces", ui-serif, Georgia, serif;
+    --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sidebar-background: 40 34% 98%;
+    --sidebar-foreground: 20 12% 26%;
+    --sidebar-primary: 16 66% 42%;
+    --sidebar-primary-foreground: 40 40% 98%;
+    --sidebar-accent: 34 28% 94%;
+    --sidebar-accent-foreground: 20 14% 14%;
+    --sidebar-border: 34 16% 89%;
+    --sidebar-ring: 16 66% 42%;
+  }
+
+  .dark {
+    --background: 20 12% 8%;
+    --foreground: 40 30% 96%;
+    --card: 20 12% 11%;
+    --card-foreground: 40 30% 96%;
+    --popover: 20 12% 11%;
+    --popover-foreground: 40 30% 96%;
+    --primary: 16 70% 52%;
+    --primary-foreground: 20 12% 8%;
+    --secondary: 20 10% 18%;
+    --secondary-foreground: 40 30% 96%;
+    --muted: 20 10% 18%;
+    --muted-foreground: 34 12% 64%;
+    --accent: 20 10% 18%;
+    --accent-foreground: 40 30% 96%;
+    --destructive: 0 60% 44%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 20 10% 20%;
+    --input: 20 10% 22%;
+    --ring: 16 70% 52%;
+    --sidebar-background: 20 12% 10%;
+    --sidebar-foreground: 40 30% 92%;
+    --sidebar-primary: 16 70% 52%;
+    --sidebar-primary-foreground: 20 12% 8%;
+    --sidebar-accent: 20 10% 18%;
+    --sidebar-accent-foreground: 40 30% 94%;
+    --sidebar-border: 20 10% 19%;
+    --sidebar-ring: 16 70% 52%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground font-body antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display tracking-tight;
+  }
+}
+
+@layer utilities {
+  .hairline {
+    @apply border border-foreground/10;
+  }
+
+  .paper {
+    background-image: radial-gradient(hsl(var(--foreground) / 0.045) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media print {
+  @page { margin: 12mm; }
+  body { background: white !important; }
+  .print-hide, nav, aside, header { display: none !important; }
+  main, main > div, .print-qr-grid { max-width: none !important; width: 100% !important; }
+  .print-qr-grid { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12mm !important; }
+  .print-qr-card { break-inside: avoid; border: 0 !important; color: #111 !important; padding: 10mm !important; text-align: center; }
+  .print-qr-card .print-table-label { display: block !important; }
+  .print-qr-card .print-table-label p { font-family: Arial, sans-serif !important; font-size: 20pt !important; font-weight: 700 !important; margin: 0 0 5mm !important; }
+  .print-qr-code { border: 0 !important; padding: 0 !important; }
+  .print-qr-code svg { width: 52mm !important; height: 52mm !important; }
+  .print-qr-link { display: none !important; }
+}

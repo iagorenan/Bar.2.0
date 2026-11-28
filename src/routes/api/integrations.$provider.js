@@ -1,0 +1,91 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { createEntityClient, findUserFromRequest } from "@/lib/db.server";
+import { createSandboxAdapter, DELIVERY_PROVIDERS } from "@/lib/delivery-integrations";
+import { ifoodIsConfigured, verifyIfoodSignature } from "@/lib/server/ifood-api.server";
+import { persistIfoodEvents } from "@/lib/server/ifood-events.server";
+import { z } from "zod";
+import { requireTenantAccess } from "@/lib/server/entitlements";
+
+const json = (body, status = 200) => Response.json(body, { status });
+const providerKeys = new Set(DELIVERY_PROVIDERS.map((provider) => provider.key));
+const canManage = (user) => user?.role === "admin" || ["CLIENT_OWNER", "CLIENT_ADMIN", "MANAGER"].includes(user?.staff_role);
+async function readLimitedBody(request, maxBytes) {
+  const reader = request.body?.getReader();
+  if (!reader) return Buffer.alloc(0);
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(Buffer.from(value));
+    }
+    return Buffer.concat(chunks, size);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function handle({ request, params }) {
+  const provider = params.provider;
+  if (!providerKeys.has(provider)) return json({ error: "Provedor não suportado." }, 404);
+  const client = createEntityClient();
+  try {
+    if (request.method === "POST") {
+      if (provider === "ifood") {
+        const contentLength = Number(request.headers.get("content-length") || 0);
+        if (contentLength > 256 * 1024) return json({ error: "Evento muito grande." }, 413);
+        if (!ifoodIsConfigured()) return json({ error: "Webhook iFood indisponível: credenciais não configuradas." }, 503);
+        const rawBody = await readLimitedBody(request, 256 * 1024);
+        if (!rawBody) return json({ error: "Evento muito grande." }, 413);
+        if (!verifyIfoodSignature(rawBody, request.headers.get("x-ifood-signature"))) return json({ error: "Assinatura iFood inválida." }, 401);
+        let event;
+        try { event = JSON.parse(rawBody.toString("utf8")); } catch { return json({ error: "JSON inválido." }, 400); }
+        if (!event || Array.isArray(event) || typeof event !== "object" || !event.id || !event.merchantId) return json({ error: "Evento iFood inválido." }, 400);
+        const integrations = await client.entities.DeliveryIntegration.filter({ provider_key: "ifood", external_account_ref: String(event.merchantId), status: "configured" }, { limit: 1 });
+        if (!integrations[0]) return json({ accepted: true, ignored: true }, 202);
+        await persistIfoodEvents([event], integrations[0], { signatureStatus: "verified" });
+        return json({ accepted: true }, 202);
+      }
+      const rawBody = await readLimitedBody(request, 64 * 1024);
+      if (!rawBody) return json({ error: "Requisicao muito grande." }, 413);
+      let body;
+      try { body = JSON.parse(rawBody.toString("utf8")); } catch { return json({ error: "JSON invalido." }, 400); }
+      const input = z.object({ operation: z.enum(["orders", "catalog", "status", "stock", "payments"]).optional(), input: z.record(z.string(), z.unknown()).optional() }).passthrough().safeParse(body);
+      if (!input.success) return json({ error: "Requisicao de integracao invalida." }, 400);
+      body = input.data;
+      const isWebhook = request.headers.get("x-mesaos-webhook") === "true" || request.headers.get("x-webhook-event");
+      if (isWebhook) {
+        return json({ error: "Webhooks de provedores ainda não estão configurados. Nenhum evento foi aceito." }, 503);
+      }
+      const user = await findUserFromRequest(request);
+      if (!canManage(user) || user.role === "admin" || !user.organization_id || !user.establishment_id) return json({ error: "Acesso restrito a gestores de uma organizacao ativa." }, 403);
+      await requireTenantAccess(client, user, `integration:${provider}`);
+      const operation = ["orders", "catalog", "status", "stock", "payments"].includes(body.operation) ? body.operation : "status";
+      const result = await createSandboxAdapter(provider)[operation](body.input || body);
+      await client.entities.IntegrationEvent.create({
+        organization_id: user.organization_id,
+        establishment_id: user.establishment_id,
+        provider_key: provider,
+        direction: "outbound",
+        event_type: operation,
+        idempotency_key: result.idempotency_key,
+        status: "processed",
+        attempts: 1,
+        signature_status: "not_provided",
+        payload: result,
+      });
+      return json(result);
+    }
+    return json({ provider, sandbox: true, capabilities: DELIVERY_PROVIDERS.find((item) => item.key === provider).capabilities });
+  } catch (error) {
+    return json({ error: error.message || "Falha na integração." }, error.status || 500);
+  }
+}
+
+export const Route = createFileRoute("/api/integrations/$provider")({ server: { handlers: { GET: handle, POST: handle } } });

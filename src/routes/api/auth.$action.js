@@ -1,0 +1,156 @@
+import crypto from "node:crypto";
+import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+import { createEntityClient, createSession, findUserByEmail, findUserFromRequest, getPool, hashPassword, stripPassword, verifyPassword } from "@/lib/db.server";
+import { sendResendEmail } from "@/lib/server/resend";
+
+const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers });
+const cookie = (token, expires) => {
+  const secure = process.env.COOKIE_SECURE === "true" || (process.env.COOKIE_SECURE !== "false" && process.env.NODE_ENV === "production");
+  return `mesaos_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Expires=${expires.toUTCString()}${secure ? "; Secure" : ""}`;
+};
+const client = () => createEntityClient();
+
+
+async function readLimitedBody(request, maxBytes) {
+  const length = Number(request.headers.get("content-length") || 0);
+  if (length > maxBytes) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return Buffer.alloc(0);
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) { await reader.cancel(); return null; }
+      chunks.push(Buffer.from(value));
+    }
+    return Buffer.concat(chunks, size);
+  } finally { reader.releaseLock(); }
+}
+
+const authRateKey = (action, email) => crypto.createHash("sha256").update(`${action}:${email.trim().toLowerCase()}`).digest("hex");
+async function consumeAuthAttempt(key, maxAttempts, windowMs, lockMs) {
+  const connection = await getPool().getConnection();
+  try {
+    await connection.beginTransaction();
+    await connection.query("INSERT IGNORE INTO mesa_auth_rate_limits (bucket_key, attempts, window_started_at, updated_at) VALUES (?, 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))", [key]);
+    const [rows] = await connection.query("SELECT attempts, window_started_at, blocked_until FROM mesa_auth_rate_limits WHERE bucket_key = ? FOR UPDATE", [key]);
+    const now = Date.now();
+    const expired = now - new Date(rows[0].window_started_at).getTime() >= windowMs;
+    const blocked = !expired && (Number(rows[0].attempts) >= maxAttempts || (rows[0].blocked_until && new Date(rows[0].blocked_until).getTime() > now));
+    if (blocked) { await connection.commit(); return false; }
+    const attempts = (expired ? 0 : Number(rows[0].attempts)) + 1;
+    const windowStart = expired ? new Date(now) : rows[0].window_started_at;
+    const blockedUntil = attempts >= maxAttempts ? new Date(now + lockMs) : null;
+    await connection.query("UPDATE mesa_auth_rate_limits SET attempts = ?, window_started_at = ?, blocked_until = ?, updated_at = UTC_TIMESTAMP(3) WHERE bucket_key = ?", [attempts, windowStart, blockedUntil, key]);
+    await connection.commit();
+    if (Math.random() < 0.01) await getPool().query("DELETE FROM mesa_auth_rate_limits WHERE updated_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 1 DAY)").catch(() => {});
+    return true;
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    throw error;
+  } finally { connection.release(); }
+}
+async function clearAuthAttempts(key) {
+  await getPool().query("DELETE FROM mesa_auth_rate_limits WHERE bucket_key = ?", [key]);
+}
+
+async function handle({ request, params }) {
+  try {
+    const { action } = params;
+    const method = request.method;
+    const user = await findUserFromRequest(request);
+    if (action === "me" && method === "GET") return user ? json(user) : json({ error: "Não autenticado." }, 401);
+    if (action === "logout" && method === "POST") {
+      const token = request.headers.get("cookie")?.split(";").map((part) => part.trim()).find((part) => part.startsWith("mesaos_session="))?.slice("mesaos_session=".length);
+      if (token) await getPool().query("DELETE FROM mesa_sessions WHERE token_hash = ?", [crypto.createHash("sha256").update(decodeURIComponent(token)).digest("hex")]);
+      return json({ ok: true }, 200, { "Set-Cookie": "mesaos_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" });
+    }
+    let body = {};
+    if (method === "POST") {
+      const rawBytes = await readLimitedBody(request, 16384);
+      if (!rawBytes) return json({ error: "Requisicao muito grande." }, 413);
+      const raw = rawBytes.toString("utf8");
+      if (action === "logout" && !raw.trim()) body = {};
+      else { try { body = JSON.parse(raw); } catch { return json({ error: "JSON invalido." }, 400); } }
+      if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "Corpo da requisicao invalido." }, 400);
+      const schemas = {
+        login: z.object({ email: z.string().email().max(120), password: z.string().min(1).max(200) }).strict(),
+        register: z.object({ email: z.string().email().max(120), password: z.string().min(12).max(200), full_name: z.string().trim().max(120).optional() }).strict(),
+        "forgot-password": z.object({ email: z.string().email().max(120) }).strict(),
+        "reset-password": z.object({ resetToken: z.string().regex(/^[a-f0-9]{64}$/i), newPassword: z.string().min(12).max(200) }).strict(),
+        logout: z.object({}).strict(),
+      };
+      const schema = schemas[action];
+      if (!schema) return json({ error: "Acao de autenticacao desconhecida." }, 404);
+      const parsed = schema.safeParse(body);
+      if (!parsed.success) return json({ error: "Dados de autenticacao invalidos." }, 400);
+      body = parsed.data;
+    }
+    if (action === "login" && method === "POST") {
+      const email = String(body.email || "").trim().toLowerCase();
+      const rateKey = authRateKey("login", email);
+      if (!await consumeAuthAttempt(rateKey, 10, 15 * 60 * 1000, 15 * 60 * 1000)) return json({ error: "Muitas tentativas. Aguarde antes de tentar novamente." }, 429);
+      const account = await findUserByEmail(email);
+      if (!account || !await verifyPassword(String(body.password || ""), account.password_hash)) return json({ error: "E-mail ou senha incorretos." }, 401);
+      await clearAuthAttempts(rateKey);
+      const session = await createSession(account.id);
+      return json({ user: stripPassword(account) }, 200, { "Set-Cookie": cookie(session.token, session.expires) });
+    }
+    if (action === "register" && method === "POST") {
+      const email = String(body.email || "").trim().toLowerCase();
+      const password = String(body.password || "");
+      if (!/^\S+@\S+\.\S+$/.test(email) || password.length < 12) return json({ error: "Use um e-mail valido e uma senha com pelo menos 12 caracteres." }, 400);
+      if (await findUserByEmail(email)) return json({ error: "Este e-mail já possui uma conta." }, 409);
+      let account;
+      try { account = await client().entities.User.create({ email, full_name: String(body.full_name || ""), role: "user", staff_role: "", organization_id: "", establishment_id: "", password_hash: await hashPassword(password) }); }
+      catch (error) { if (error.code === "ER_DUP_ENTRY") return json({ error: "Este e-mail ja possui uma conta." }, 409); throw error; }
+      const session = await createSession(account.id);
+      return json({ user: account }, 201, { "Set-Cookie": cookie(session.token, session.expires) });
+    }
+    if (action === "forgot-password" && method === "POST") {
+      const email = String(body?.email || "").trim().toLowerCase();
+      if (!/^\S+@\S+\.\S+$/.test(email)) return json({ error: "Informe um e-mail válido." }, 400);
+      const rateKey = authRateKey("forgot-password", email);
+      const genericMessage = "Se o e-mail estiver cadastrado, enviaremos um link de redefinicao.";
+      if (!await consumeAuthAttempt(rateKey, 3, 60 * 60 * 1000, 60 * 60 * 1000)) return json({ ok: true, message: genericMessage });
+      const account = await findUserByEmail(email);
+      if (account) {
+        const rawToken = crypto.randomBytes(32).toString("hex");
+        const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+        const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+        await getPool().query("INSERT INTO mesa_password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)", [tokenHash, account.id, expiresAt]);
+        const baseUrl = process.env.PUBLIC_APP_URL || new URL(request.url).origin;
+        const resetUrl = `${baseUrl}/reset-password?token=${rawToken}`;
+        await sendResendEmail({ to: email, subject: "Redefinição de senha · MesaOS", html: `<p>Recebemos uma solicitação para redefinir sua senha.</p><p><a href="${resetUrl}">Redefinir senha</a></p><p>O link expira em 30 minutos.</p>`, text: `Redefina sua senha: ${resetUrl}` }).catch(() => {});
+      }
+      return json({ ok: true, message: "Se o e-mail estiver cadastrado, enviaremos um link de redefinição." });
+    }
+    if (action === "reset-password" && method === "POST") {
+      const tokenHash = crypto.createHash("sha256").update(body.resetToken).digest("hex");
+      const connection = await getPool().getConnection();
+      try {
+        await connection.beginTransaction();
+        const [rows] = await connection.query("SELECT user_id FROM mesa_password_resets WHERE token_hash = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP(3) LIMIT 1 FOR UPDATE", [tokenHash]);
+        if (!rows.length) { await connection.rollback(); return json({ error: "Token invalido ou expirado." }, 400); }
+        const passwordHash = await hashPassword(body.newPassword);
+        await connection.query("UPDATE mesa_records SET data = JSON_SET(data, '$.password_hash', ?) WHERE id = ? AND entity_type = 'User'", [passwordHash, rows[0].user_id]);
+        await connection.query("UPDATE mesa_password_resets SET used_at = UTC_TIMESTAMP(3) WHERE token_hash = ?", [tokenHash]);
+        await connection.query("DELETE FROM mesa_sessions WHERE user_id = ?", [rows[0].user_id]);
+        await connection.commit();
+      } catch (error) {
+        await connection.rollback().catch(() => {});
+        throw error;
+      } finally { connection.release(); }
+      return json({ ok: true });
+    }
+    return json({ error: "Ação de autenticação desconhecida." }, 404);
+  } catch (error) {
+    return json({ error: error.message || "Falha de autenticação." }, error.status || 500);
+  }
+}
+
+export const Route = createFileRoute("/api/auth/$action")({ server: { handlers: { GET: handle, POST: handle } } });
