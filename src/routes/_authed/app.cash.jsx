@@ -1,199 +1,140 @@
 ﻿import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { mesaApi } from "@/lib/client";
 import { useWorkspace } from "@/lib/workspace";
-import { openCashSession, closeCashSession } from "@/lib/server/workspace";
-import { brl, centsToInput, formatDateTime, methodLabel, toCents } from "@/lib/format";
+import { brl } from "@/lib/format";
 import PageHeader from "@/components/common/PageHeader";
-import StatCard from "@/components/common/StatCard";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/_authed/app/cash")({
   component: CashPage,
-  head: () => ({ meta: [{ title: "Caixa · MesaOS" }] }),
+  head: () => ({ meta: [{ title: "Fluxo de Caixa · MesaOS" }] }),
 });
 
 function CashPage() {
   const { establishment } = useWorkspace();
   const establishmentId = establishment?.id;
-  const queryClient = useQueryClient();
-  const openSession = useServerFn(openCashSession);
-  const closeSession = useServerFn(closeCashSession);
-  const [opening, setOpening] = useState("100,00");
-  const [closing, setClosing] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [cashSessionId, setCashSessionId] = useState(null);
+  const [cashAmount, setCashAmount] = useState(0);
+  const [cashNotes, setCashNotes] = useState("");
 
-  const { data } = useQuery({
-    queryKey: ["cash", establishmentId],
+  const { data: sessions } = useQuery({
+    queryKey: ["cash-sessions", establishmentId],
     enabled: Boolean(establishmentId),
-    refetchInterval: 20000,
     queryFn: async () => {
-      const sessions = await mesaApi.entities.CashSession.filter(
-        { establishment_id: establishmentId },
-        { sort: "-opened_at", limit: 20 },
-      );
-      const current = sessions.items.find((s) => s.status === "open") || null;
-      const payments = current
-        ? await mesaApi.entities.Payment.filter({ cash_session_id: current.id }, { sort: "-paid_at", limit: 100 })
-        : [];
-      return { sessions: sessions.items, current, payments };
+      const result = await mesaApi.cash.list({ establishment_id: establishmentId });
+      return result.items || [];
     },
   });
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["cash"] });
-  const current = data?.current;
+  const { data: currentSession } = useQuery({
+    queryKey: ["current-cash-session", establishmentId],
+    enabled: Boolean(establishmentId),
+    queryFn: async () => {
+      const result = await mesaApi.cash.currentSession({ establishment_id: establishmentId });
+      return result;
+    },
+  });
 
-  const handleOpen = async () => {
-    setBusy(true);
-    try {
-      await openSession({ data: { openingCents: toCents(opening) } });
-      toast.success("Caixa aberto.");
-      refresh();
-    } catch (error) {
-      toast.error(error?.message || "Não foi possível abrir o caixa.");
-    } finally {
-      setBusy(false);
-    }
+  const startSession = useMutation({
+    mutationFn: ({ notes }) =>
+      mesaApi.cash.startSession({ data: { establishment_id: establishmentId, notes } }),
+    onSuccess: (data) => {
+      setCashSessionId(data.id);
+      toast.success("Sessão de caixa iniciada.");
+    },
+    onError: (error) => toast.error(error?.message || "Não foi possível iniciar a sessão."),
+  });
+
+  const closeSession = useMutation({
+    mutationFn: ({ amount, notes }) =>
+      mesaApi.cash.closeSession({
+        data: { id: cashSessionId, amount: Number(amount), notes },
+      }),
+    onSuccess: () => {
+      setCashSessionId(null);
+      toast.success("Sessão de caixa fechada.");
+    },
+    onError: (error) => toast.error(error?.message || "Não foi possível fechar a sessão."),
+  });
+
+  const handleStartSession = () => {
+    startSession.mutate({ notes: cashNotes });
   };
 
-  const handleClose = async () => {
-    if (!current) return;
-    setBusy(true);
-    try {
-      const result = await closeSession({ data: { sessionId: current.id, closingCents: toCents(closing) } });
-      toast.success(
-        result.difference === 0
-          ? "Caixa fechado sem diferença."
-          : `Caixa fechado com diferença de ${brl(result.difference)}.`,
-      );
-      setClosing("");
-      refresh();
-    } catch (error) {
-      toast.error(error?.message || "Não foi possível fechar o caixa.");
-    } finally {
-      setBusy(false);
-    }
+  const handleCloseSession = () => {
+    closeSession.mutate({ amount: cashAmount, notes: cashNotes });
   };
-
-  const byMethod = (data?.payments || []).reduce((acc, payment) => {
-    acc[payment.method] = (acc[payment.method] || 0) + Number(payment.amount_cents || 0);
-    return acc;
-  }, {});
 
   return (
-    <div>
+    <div className="flex h-full flex-col">
       <PageHeader
-        eyebrow="Financeiro operacional"
-        title="Caixa"
-        description="Abertura, recebimentos por modalidade e conferência de fechamento. Vendas em cartão não significam dinheiro liquidado na conta."
+        eyebrow="Operação"
+        title="Fluxo de Caixa"
+        description="Controle de caixa e fechamento de sessões."
       />
 
-      {current ? (
-        <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCard label="Fundo de troco" value={brl(current.opening_cents)} hint={`aberto por ${current.opened_by || "—"}`} />
-            <StatCard label="Vendas no caixa" value={brl(current.sales_cents)} hint={`${(data?.payments || []).length} transações`} tone="primary" />
-            <StatCard label="Dinheiro" value={brl(current.cash_sales_cents)} hint="esperado na gaveta" />
-            <StatCard
-              label="Esperado para conferência"
-              value={brl(Number(current.opening_cents || 0) + Number(current.cash_sales_cents || 0))}
-              hint={`aberto em ${formatDateTime(current.opened_at)}`}
-            />
-          </div>
-
-          <div className="mt-5 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
-            <section className="rounded-xl border border-border bg-card">
-              <header className="border-b border-border px-4 py-3">
-                <h2 className="text-[13px] font-medium">Recebimentos desta sessão</h2>
-              </header>
-              {(data?.payments || []).length === 0 ? (
-                <p className="px-4 py-10 text-center text-[12.5px] text-muted-foreground">Nenhum recebimento ainda.</p>
-              ) : (
-                <ul className="divide-y divide-border/70">
-                  {data.payments.map((payment) => (
-                    <li key={payment.id} className="flex items-center justify-between px-4 py-2.5">
-                      <div>
-                        <p className="text-[12.5px]">{methodLabel[payment.method] || payment.method}</p>
-                        <p className="text-[10.5px] text-muted-foreground">{formatDateTime(payment.paid_at)}</p>
-                      </div>
-                      <span className="num text-[12.5px]">{brl(payment.amount_cents)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            <section className="h-fit rounded-xl border border-border bg-card p-4">
-              <h2 className="text-[13px] font-medium">Fechar caixa</h2>
-              <div className="mt-3 space-y-2 text-[12px]">
-                {Object.entries(byMethod).map(([method, value]) => (
-                  <div key={method} className="flex justify-between text-muted-foreground">
-                    <span>{methodLabel[method] || method}</span>
-                    <span className="num">{brl(value)}</span>
-                  </div>
-                ))}
+      <div className="flex-1 overflow-auto p-4 lg:p-6 space-y-6">
+        {!cashSessionId ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Iniciar Sessão de Caixa</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div>
+                <Label>Observações</Label>
+                <Input value={cashNotes} onChange={(e) => setCashNotes(e.target.value)} placeholder="Ex: Caixa aberto para PDV" />
               </div>
-              <div className="mt-4 space-y-1.5">
-                <Label>Valor conferido em dinheiro</Label>
-                <Input value={closing} onChange={(event) => setClosing(event.target.value)} placeholder={centsToInput(current.cash_sales_cents)} inputMode="decimal" />
-              </div>
-              <Button className="mt-3 w-full rounded-full" disabled={busy} onClick={handleClose}>
-                {busy ? "Fechando…" : "Fechar caixa"}
+              <Button className="w-full rounded-full" onClick={handleStartSession} disabled={startSession.isPending}>
+                {startSession.isPending ? "Iniciando..." : "Iniciar Sessão"}
               </Button>
-            </section>
-          </div>
-        </>
-      ) : (
-        <div className="max-w-sm rounded-xl border border-border bg-card p-5">
-          <h2 className="text-[15px] font-medium">Abrir caixa</h2>
-          <p className="mt-1 text-[12px] text-muted-foreground">Informe o fundo de troco para começar o dia.</p>
-          <div className="mt-3 space-y-1.5">
-            <Label>Fundo de troco</Label>
-            <Input value={opening} onChange={(event) => setOpening(event.target.value)} inputMode="decimal" />
-          </div>
-          <Button className="mt-3 w-full rounded-full" disabled={busy} onClick={handleOpen}>
-            {busy ? "Abrindo…" : "Abrir caixa"}
-          </Button>
-        </div>
-      )}
-
-      <section className="mt-5 rounded-xl border border-border bg-card">
-        <header className="border-b border-border px-4 py-3">
-          <h2 className="text-[13px] font-medium">Histórico de caixas</h2>
-        </header>
-        {(data?.sessions || []).filter((s) => s.status === "closed").length === 0 ? (
-          <p className="px-4 py-8 text-center text-[12.5px] text-muted-foreground">Nenhum caixa fechado ainda.</p>
+            </CardContent>
+          </Card>
         ) : (
-          <ul className="divide-y divide-border/70">
-            {data.sessions
-              .filter((session) => session.status === "closed")
-              .map((session) => {
-                const difference = Number(session.closing_cents || 0) - Number(session.expected_cents || 0);
-                return (
-                  <li key={session.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-                    <div>
-                      <p className="text-[12.5px] font-medium">{formatDateTime(session.opened_at)}</p>
-                      <p className="text-[10.5px] text-muted-foreground">
-                        vendas {brl(session.sales_cents)} · dinheiro {brl(session.cash_sales_cents)}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="num text-[12.5px]">{brl(session.closing_cents)}</p>
-                      <p className={`text-[10.5px] ${difference === 0 ? "text-muted-foreground" : "text-destructive"}`}>
-                        {difference === 0 ? "sem diferença" : `diferença ${brl(difference)}`}
-                      </p>
-                    </div>
-                  </li>
-                );
-              })}
-          </ul>
+          <Card>
+            <CardHeader>
+              <CardTitle>Sessão Aberta — #{cashSessionId}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div>
+                <Label>Valor do Caixa</Label>
+                <Input
+                  type="number"
+                  value={cashAmount}
+                  onChange={(e) => setCashAmount(Number(e.target.value))}
+                  placeholder="0.00"
+                />
+              </div>
+              <div>
+                <Label>Observações</Label>
+                <Input value={cashNotes} onChange={(e) => setCashNotes(e.target.value)} placeholder="Ex: Caixa fechado conforme PDV" />
+              </div>
+              <Button className="w-full rounded-full" onClick={handleCloseSession} disabled={closeSession.isPending}>
+                {closeSession.isPending ? "Fechando..." : "Fechar Sessão"}
+              </Button>
+            </CardContent>
+          </Card>
         )}
-      </section>
+
+        {sessions && sessions.length > 0 && (
+          <div>
+            <h3 className="font-medium mb-3">Sessões Anteriores</h3>
+            <div className="space-y-2">
+              {sessions.map((session) => (
+                <div key={session.id} className="flex justify-between text-sm">
+                  <span>{session.opened_at} — {brl(session.opening_amount)}</span>
+                  <span className="text-muted-foreground">{session.closed_at ? "Fechada" : "Aberta"}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
