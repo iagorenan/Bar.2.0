@@ -10,7 +10,11 @@
     "db:migrate": "node scripts/migrate.js",
     "lint": "eslint . --quiet",
     "lint:fix": "eslint . --fix",
-    "preview": "vite preview --host 0.0.0.0"
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "db:seed": "node scripts/seed.js"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",
@@ -84,15 +88,20 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.19.0",
+    "@playwright/test": "^1.65.1",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
     "@vitejs/plugin-react": "^6.0.5",
     "autoprefixer": "^10.4.20",
     "eslint": "^9.19.0",
     "eslint-plugin-react-hooks": "^5.0.0",
     "globals": "^15.14.0",
+    "jsdom": "^31.0.1",
     "nitro": "^3.0.261103-rc",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",
-    "vite": "^8.2.4"
+    "vite": "^8.2.4",
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "undici": "7.30.1"
