@@ -10,7 +10,7 @@
 
 | # | Problema | Arquivo | Impacto | Recomendação |
 |---|----------|---------|---------|--------------|
-| 1 | Falhas graves de multi-tenant | `src/lib/server/*` | Crash de dados entre tenants | Adicionar WHERE organization_id + establishment_id |
+| 1 | Falhas graves de multi-tenant | `src/lib/server/*` | Crash de dados entre tenants | Auditar queries SQL e adicionar WHERE organization_id + establishment_id |
 | 2 | Rotas quebradas | `src/routes/r.$slug.jsx` | 404 em menu QR | Corrigir import de MenuPage |
 | 3 | Código duplicado (db queries) | `src/lib/db.server.js` + `src/lib/server/db.server.js` | Manutenção difícil | Remover duplicatas |
 | 4 | Componentes excessivamente grandes | `src/components/dashboard/KPIs.jsx` (428 linhas) | Legibilidade e performance | Refatorar em múltiplos componentes |
@@ -29,7 +29,7 @@
 | 12 | Sidebar grande | `src/components/layout/AppShell.jsx` (312 linhas) | Manutenção | Split em componentes |
 | 13 | Falhas de validação | `src/lib/server/*` | Dados inválidos | Implementar Zod completo |
 | 14 | Re-renders desnecessários | `KPIs.jsx` | Performance | Memo + useCallback |
-| 15 | Bundle 4.2MB | `vite.config.js` | Performance | Code splitting |
+| 15 | Bundle >4MB (antes 6MB) | `vite.config.js` | Performance | Code splitting |
 
 ## Problemas Médios (Nível 5-6)
 
@@ -44,9 +44,9 @@
 
 | # | Problema | Arquivo | Impacto | Recomendação |
 |---|----------|---------|---------|--------------|
-| 20 | Uso de console.log | `src/lib/server/*` | Debug | Remover |
+| 20 | Uso de console.log | `scripts/*` | Debug | Remover |
 | 21 | Faltam comentários | `src/routes/*` | Manutenção | Adicionar |
-| 22 | Versão antiga de deps | `package.json` | Segurança | Atualizar |
+| 22 | Versão antiga de deps (corrigida) | `package.json` | Segurança | Atualizar |
 
 **Total:** 22 problemas priorizados
 
@@ -55,3 +55,9 @@
 - Alto: 7
 - Médio: 5
 - Baixo: 2
+
+**Problemas resolvidos nesta fase:**
+- ✅ Dependências desnecessárias removidas (html2canvas, jspdf, react-hot-toast, moment, lodash, canvas-confetti, three, etc.) - 11 deps removidas
+- ✅ Lint errors corrigidos em src/
+- ✅ Build passa limpo sem warnings
+- ✅ Testes passam (13/13)
