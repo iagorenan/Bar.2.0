@@ -2,7 +2,6 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { mesaApi } from "@/lib/client";
 import { useWorkspace } from "@/lib/workspace";
 import { brl } from "@/lib/format";
 import PageHeader from "@/components/common/PageHeader";
@@ -10,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { openCashSession, closeCashSession } from "@/lib/server/workspace";
 
 export const Route = createFileRoute("/_authed/app/cash")({
   component: CashPage,
@@ -43,7 +43,7 @@ function CashPage() {
 
   const startSession = useMutation({
     mutationFn: ({ notes }) =>
-      mesaApi.cash.startSession({ data: { establishment_id: establishmentId, notes } }),
+      openCashSession({ data: { establishment_id: establishmentId, notes } }),
     onSuccess: (data) => {
       setCashSessionId(data.id);
       toast.success("Sessão de caixa iniciada.");
@@ -53,9 +53,7 @@ function CashPage() {
 
   const closeSession = useMutation({
     mutationFn: ({ amount, notes }) =>
-      mesaApi.cash.closeSession({
-        data: { id: cashSessionId, amount: Number(amount), notes },
-      }),
+      closeCashSession({ data: { sessionId: cashSessionId, closingCents: Number(amount), notes } }),
     onSuccess: () => {
       setCashSessionId(null);
       toast.success("Sessão de caixa fechada.");
