@@ -21,7 +21,7 @@ export default function SidebarNav({ staffRole, plan, isPlatformAdmin, onNavigat
                   to={item.to}
                   onClick={onNavigate}
                   activeProps={{ className: "bg-card text-foreground shadow-sm" }}
-                  className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-muted-foreground transition-colors hover:bg-card/70 hover:text-foreground"
+                  className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:text-foreground transition-colors hover:bg-card/70 hover:text-foreground"
                 >
                   <item.icon className="h-4 w-4 shrink-0" />
                   <span className="truncate">{item.label}</span>
