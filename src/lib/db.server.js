@@ -7,9 +7,9 @@ import mysql from "mysql2/promise";
 const ENTITY_NAMES = new Set([
   "Organization", "User", "Plan", "Subscription", "SubscriptionInvoice", "PlatformAuditLog",
   "Establishment", "Category", "Product", "AddonGroup", "DiningTable", "Tab", "Order",
-  "Payment", "CashSession", "ServiceCall", "DeliveryIntegration", "IntegrationEvent", "IntegrationProductMapping", "SmartPosTerminal", "PlanAddon", "OrganizationModule",
+  "Payment", "CashSession", "ServiceCall", "DeliveryIntegration", "IntegrationEvent", "IntegrationProductMapping", "SmartPosTerminal", "PlanAddon", "OrganizationModule", "Role", "UserPermission",
 ]);
-const ESTABLISHMENT_ENTITIES = new Set(["Category", "Product", "AddonGroup", "DiningTable", "Tab", "Order", "Payment", "CashSession", "ServiceCall", "DeliveryIntegration", "IntegrationProductMapping", "IntegrationEvent", "SmartPosTerminal"]);
+const ESTABLISHMENT_ENTITIES = new Set(["Category", "Product", "AddonGroup", "DiningTable", "Tab", "Order", "Payment", "CashSession", "ServiceCall", "DeliveryIntegration", "IntegrationProductMapping", "IntegrationEvent", "SmartPosTerminal", "Role", "UserPermission"]);
 const ORGANIZATION_MANAGERS = new Set(["CLIENT_OWNER", "CLIENT_ADMIN", "MANAGER"]);
 
 let pool;

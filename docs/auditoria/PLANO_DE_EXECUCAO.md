@@ -1,57 +1,55 @@
 # PLANO_DE_EXECUCAO.md
 
-# Plano de Execução — MesaOS Fase 04 (Testes e Refatoração)
+# Plano de Execução — MesaOS Fase 04 — Etapa 1
 
 **Repositório:** https://github.com/iagorenan/Bar.2.0  
 **Data:** 2026-11-29  
-**Status:** Em execução (autorização concedida)
+**Status:** Etapa 1 iniciada (autorização para ajuste de estrutura)
 
-## Estado Real do Código (auditado na prática)
+## Etapa 1 — Preparar estrutura existente
 
-| Métrica | Valor |
-|---------|-------|
-| Arquivos .jsx/.js em src/ | 182 |
-| Maior arquivo (workspace.js) | 577 linhas |
-| Segundo maior (sidebar.jsx) | 574 linhas |
-| KPIs.jsx | 47 linhas (não 428) |
-| Multi-tenant enforcements | 27 chamadas `requireTenantAccess` |
-| Testes existentes | 4 arquivos, 13 testes passando |
+**Objetivo:** Ajustar a estrutura para suportar funções personalizadas (CUSTOM).
 
-## Fases da Fase 04
+### Tarefas:
 
-### Etapa 1 — Configurar cobertura de testes
-- Instalar `@vitest/coverage-v8`
-- Configurar `vitest.config.js` com reporter de cobertura
-- Adicionar scripts de coverage no `package.json`
+1. **Adicionar `is_system` em roles**
+   - Campo para distinguir função padrão vs personalizada
+   - Funções padrão: `is_system = true`
+   - Funções personalizadas: `is_system = false`
 
-### Etapa 2 — Criar testes de isolamento multi-tenant (crítico)
-- `test/tenant-isolation.test.js` — criado (2 testes passando)
-- `test/db-queries.test.js` — testar filtro de `organization_id`/`establishment_id`
-- `test/server-routes-mock.test.js` — testar server routes com tenant context
+2. **Ajustar `staff_role` para aceitar `CUSTOM`**
+   - Incluir `CUSTOM` nas opções válidas de `staff_role`
+   - Validar que `CUSTOM` roles são por estabelecimento
 
-### Etapa 3 — Testes de negócios principais
-- `test/format.test.js` — testar `brl()`, `toCents()`, datas `America/Sao_Paulo`
-- `test/auth.test.js` — testar hash de senha, verificação, login
+3. **Atualizar navegação**
+   - Garantir que `navigation.js` funcione com funções personalizadas
+   - Usar flags `feature` existentes para controle de acesso
 
-### Etapa 4 — Refatorar componentes grandes (>300 linhas)
-- `src/lib/server/workspace.js` (577 linhas)
-- `src/components/ui/sidebar.jsx` (574 linhas)
-- `src/lib/db.server.js` (363 linhas)
-- `src/lib/server/channels.js` (357 linhas)
+4. **Testar estrutura**
+   - Build passa
+   - Lint passa
+   - Testes passam
 
-### Etapa 5 — Validação final
-- Cobertura >70% nos arquivos críticos
-- Build limpo
-- Lint limpo
-- Todos os testes passam
+### Deliverables da Etapa 1:
 
-## Critérios de Aprovação
+- `src/lib/server/team.js` — atualizado com suporte a `is_system` e `CUSTOM`
+- `src/lib/server/entitlements.js` — ajustado para funções personalizadas
+- `src/lib/navigation.js` — ajustado para funções personalizadas
+- Documentação das mudanças
 
-- Cobertura de testes >70% em `src/lib/server/entitlements.js`, `src/lib/db.server.js`, `src/lib/format.js`
-- Nenhum erro de lint em `src/`
-- Build sem erros
-- Multi-tenant isolado com testes verificando tentativas de acesso cruzado
+## Critérios de Aprovação da Etapa 1
+
+1. ✅ `staff_role` aceita `CUSTOM` como valor válido
+2. ✅ `is_system` campo adicionado ao modelo de roles
+3. ✅ Funções padrão são marcadas `is_system = true`
+4. ✅ Build passa sem erros
+5. ✅ Lint passa sem erros
+6. ✅ Testes passam (13/13)
 
 ## Próximos Passos
 
-Executar Etapa 1-3, então validar cobertura.
+Após aprovação da Etapa 1: iniciar Etapa 2 — Implementar funções personalizadas.
+
+---
+**Status:** Etapa 1 em andamento.
+**Próximo:** Aprovar e implementar as mudanças nos arquivos acima.

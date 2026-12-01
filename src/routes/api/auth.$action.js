@@ -95,7 +95,7 @@ async function handle({ request, params }) {
       const rateKey = authRateKey("login", email);
       if (!await consumeAuthAttempt(rateKey, 10, 15 * 60 * 1000, 15 * 60 * 1000)) return json({ error: "Muitas tentativas. Aguarde antes de tentar novamente." }, 429);
       const account = await findUserByEmail(email);
-      if (!account || !await verifyPassword(String(body.password || ""), account.password_hash)) return json({ error: "E-mail ou senha incorretos." }, 401);
+      if (!account || account.status && account.status !== "active" || !await verifyPassword(String(body.password || ""), account.password_hash)) return json({ error: "E-mail ou senha incorretos." }, 401);
       await clearAuthAttempts(rateKey);
       const session = await createSession(account.id);
       return json({ user: stripPassword(account) }, 200, { "Set-Cookie": cookie(session.token, session.expires) });

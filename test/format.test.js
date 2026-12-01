@@ -61,7 +61,7 @@ describe("format — datas em America/Sao_Paulo", () => {
 describe("format — orderStatus", () => {
   it("possui todas as chaves de status", () => {
     expect(Object.keys(orderStatus)).toEqual(
-      expect.arrayContaining(["pending", "paid", "preparing", "ready", "delivered", "cancelled", "refunded", "overdue"])
+      expect.arrayContaining(["PENDING", "CONFIRMED", "PREPARING", "READY", "DELIVERED", "COMPLETED", "CANCELLED"])
     );
   });
 });
