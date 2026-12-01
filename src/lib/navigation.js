@@ -89,10 +89,17 @@ export const platformNav = [
   },
 ];
 
-export const canSeeItem = ({ item, user, staffRole, plan, isPlatformAdmin }) => {
+const permissionByPath = {
+  "/app/orders": "orders.view", "/app/live-orders": "orders.view", "/app/pos": "orders.create", "/app/tables": "tables.view",
+  "/app/products": "products.view", "/app/categories": "categories.manage", "/app/inventory": "stock.view", "/app/stock": "stock.view",
+  "/app/cash": "cash.view", "/app/reports": "reports.view", "/app/delivery": "delivery.view", "/app/users": "employees.view",
+  "/app/settings": "settings.view", "/app/qr-menu": "menu.qr.manage",
+};
+
+export const canSeeItem = ({ item, staffRole, plan, permissions = [], isPlatformAdmin }) => {
   if (isPlatformAdmin) return true;
-  if (item.roles && !item.roles.includes(staffRole)) return false;
-  if (item.feature && plan && Array.isArray(plan.features) && plan.features.length > 0)
-    return plan.features.includes(item.feature);
-  return true;
+  if (item.roles && !item.roles.includes(staffRole) && !permissions.includes(permissionByPath[item.to])) return false;
+  if (item.feature && plan && Array.isArray(plan.features) && plan.features.length > 0 && !plan.features.includes(item.feature)) return false;
+  const requiredPermission = permissionByPath[item.to];
+  return !requiredPermission || permissions.includes(requiredPermission);
 };

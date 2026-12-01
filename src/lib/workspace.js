@@ -1,10 +1,18 @@
 ﻿import { useQuery } from "@tanstack/react-query";
 import { mesaApi } from "@/lib/client";
 import { useAuth } from "@/lib/AuthContext";
+import { useServerFn } from "@tanstack/react-start";
+import { getCurrentAuthorization } from "@/lib/server/authorization-fn";
 
 export function useWorkspace() {
   const { user, isLoadingAuth } = useAuth();
   const organizationId = user?.organization_id || "";
+  const fetchAuthorization = useServerFn(getCurrentAuthorization);
+  const authorizationQuery = useQuery({
+    queryKey: ["authorization", user?.id || "anon", organizationId],
+    enabled: Boolean(user?.id && organizationId),
+    queryFn: () => fetchAuthorization({ data: {} }),
+  });
 
   const query = useQuery({
     queryKey: ["workspace", user?.id || "anon", organizationId],
@@ -39,7 +47,9 @@ export function useWorkspace() {
     subscription: query.data?.subscription || null,
     plan: query.data?.plan || null,
     integrations: query.data?.integrations || [],
-    loading: isLoadingAuth || (Boolean(organizationId) && query.isPending),
+    permissions: authorizationQuery.data?.permissions || [],
+    loading: isLoadingAuth || (Boolean(organizationId) && (query.isPending || authorizationQuery.isPending)),
+    authorizationLoading: authorizationQuery.isPending,
     refresh: query.refetch,
   };
 }

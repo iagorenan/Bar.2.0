@@ -27,7 +27,7 @@ function Brand({ subtitle }) {
 
 export default function AppShell({ children }) {
   const { user, logout, isLoadingAuth } = useAuth();
-  const { establishment, establishments, organization, plan, loading, isPlatformAdmin, refresh } = useWorkspace();
+  const { establishment, establishments, organization, plan, permissions, loading, isPlatformAdmin, refresh } = useWorkspace();
   const switchWorkspace = useServerFn(switchEstablishment);
   const [open, setOpen] = useState(false);
 
@@ -75,7 +75,7 @@ export default function AppShell({ children }) {
   }
 
   const staffRole = user?.staff_role || "CLIENT_OWNER";
-  const nav = <SidebarNav staffRole={staffRole} plan={plan} isPlatformAdmin={isPlatformAdmin} onNavigate={() => setOpen(false)} />;
+  const nav = <SidebarNav staffRole={staffRole} plan={plan} permissions={permissions} isPlatformAdmin={isPlatformAdmin} onNavigate={() => setOpen(false)} />;
 
   return (
     <div className="min-h-screen bg-background lg:grid lg:grid-cols-[272px_1fr]">

@@ -2,10 +2,23 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createEntityClient, findUserFromRequest, knownEntities } from "@/lib/db.server";
 import { z } from "zod";
 import { requireTenantAccess } from "@/lib/server/entitlements";
+import { authorize, hasPermission } from "@/lib/server/authorization";
 
 const json = (body, status = 200) => Response.json(body, { status });
 const publicEntities = new Set(["Establishment", "Category", "Product", "AddonGroup"]);
 const canManage = (user) => user?.role === "admin" || ["CLIENT_OWNER", "CLIENT_ADMIN", "MANAGER"].includes(user?.staff_role);
+const permissionByEntity = {
+  Category: "categories.manage", Product: "products.update", AddonGroup: "modifiers.manage",
+  Establishment: "settings.store.update", DeliveryIntegration: "settings.integrations.update",
+};
+const permissionFor = (entity, action, data = {}) => {
+  if (entity === "Category") return "categories.manage";
+  if (entity === "AddonGroup") return "modifiers.manage";
+  if (entity === "Product") return action === "create" ? "products.create" : action === "delete" ? "products.delete" : Object.prototype.hasOwnProperty.call(data, "price_cents") ? "products.price.update" : "products.update";
+  if (entity === "Establishment") return "settings.store.update";
+  if (entity === "User") return action === "create" ? "employees.create" : "employees.update";
+  return permissionByEntity[entity] || "";
+};
 const adminOnlyEntities = new Set(["User", "Organization", "Plan", "Subscription", "SubscriptionInvoice", "PlatformAuditLog", "PlanAddon", "OrganizationModule"]);
 const serverManagedEntities = new Set(["User", "Organization", "Subscription", "SubscriptionInvoice", "PlatformAuditLog", "Payment", "CashSession", "Tab", "Order", "DiningTable", "DeliveryIntegration", "IntegrationProductMapping", "IntegrationEvent", "SmartPosTerminal", "OrganizationModule"]);
 const writableFields = {
@@ -143,6 +156,8 @@ async function handle({ request, params }) {
     if (payload.action === "create") {
       if (!createEntities.has(entity)) return json({ error: "Este tipo de registro nao pode ser criado por esta operacao." }, 403);
       if (!payload.data || typeof payload.data !== "object" || Array.isArray(payload.data)) return json({ error: "Invalid data." }, 400);
+      const createPermission = permissionFor(entity, "create", payload.data);
+      if (createPermission) await authorize(service, user, createPermission);
       const parsedData = entitySchemas[entity]?.safeParse(payload.data);
       if (!parsedData?.success) return json({ error: "Dados do registro invalidos." }, 400);
       if (entity === "Product" && !Number.isSafeInteger(parsedData.data.price_cents)) return json({ error: "Informe o preco do produto em centavos." }, 400);
@@ -179,6 +194,8 @@ async function handle({ request, params }) {
         payload.data = parsedEstablishment.data;
       }
       if (entity === "User" ? (user.role !== "admin" && !["CLIENT_OWNER", "CLIENT_ADMIN"].includes(user.staff_role)) : !canManage(user)) return json({ error: "Sem permissão para alterar este registro." }, 403);
+      const updatePermission = permissionFor(entity, "update", payload.data);
+      if (updatePermission) await authorize(service, user, updatePermission);
       const allowedFields = updateFields[entity];
       if (allowedFields && Object.keys(payload.data || {}).some((field) => !allowedFields.has(field)))
         return json({ error: "Esse registro contém campos que só podem ser alterados por uma ação operacional do servidor." }, 403);
@@ -211,6 +228,8 @@ async function handle({ request, params }) {
       if (!deleteEntities.has(entity)) return json({ error: "Este tipo de registro nao pode ser excluido por esta operacao." }, 403);
       if (user.role === "admin") return json({ error: "Administradores devem usar as operacoes da plataforma." }, 403);
       if (!canManage(user)) return json({ error: "Permissao insuficiente." }, 403);
+      const deletePermission = permissionFor(entity, "delete");
+      if (deletePermission) await authorize(service, user, deletePermission);
       return json(await client.entities[entity].delete(id));
     }
     return json({ error: "Acao invalida." }, 400);

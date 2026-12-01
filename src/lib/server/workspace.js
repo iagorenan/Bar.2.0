@@ -6,6 +6,7 @@ import { buildOrderLines, cleanLines, commitStock, orderCode, restoreStock, tabC
 import { slugify } from "@/lib/format";
 import { withTransaction } from "@/lib/db.server";
 import { requireTenantAccess, assertTenantLimit } from "@/lib/server/entitlements";
+import { getEffectivePermissions, hasPermission } from "@/lib/server/authorization";
 import { registerSmartPosTerminal } from "@/lib/server/terminals";
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -22,8 +23,10 @@ async function memberContext(service, userId, moduleKey = "", { allowInactive = 
   const me = await service.entities.User.get(userId);
   if (!me) throw fail("Usuário não encontrado.", 403);
   if (!allowInactive && me.role !== "admin") await requireTenantAccess(service, me, moduleKey);
+  const authorization = me.role === "admin" ? { permissions: new Set() } : await getEffectivePermissions(service, me);
   return {
     me,
+    permissions: authorization.permissions,
     isPlatformAdmin: me.role === "admin",
     organizationId: me.organization_id || "",
     establishmentId: me.establishment_id || "",
@@ -32,8 +35,16 @@ async function memberContext(service, userId, moduleKey = "", { allowInactive = 
 }
 
 const canManage = (ctx) =>
-  ctx.isPlatformAdmin || ["CLIENT_OWNER", "CLIENT_ADMIN", "MANAGER"].includes(ctx.staffRole);
-const canOperate = (ctx) => canManage(ctx) || ["CASHIER", "WAITER"].includes(ctx.staffRole);
+  ctx.isPlatformAdmin || ctx.permissions.has("workspace.manage");
+const canOperate = (ctx) => canManage(ctx) || ctx.permissions.has("orders.create") || ctx.permissions.has("cash.payment");
+const requireOperation = async (service, ctx, permissions, fallback = false) => {
+  if (ctx.isPlatformAdmin) return;
+  const required = Array.isArray(permissions) ? permissions : [permissions];
+  const allowed = await Promise.all(required.map((permission) => hasPermission(service, ctx.me, permission)));
+  if (allowed.some(Boolean)) return;
+  if (fallback) return;
+  throw fail("Sem permissão para realizar esta operação.", 403);
+};
 const requireWorkspace = (ctx) => {
   if (!ctx.organizationId || !ctx.establishmentId) throw fail("Usuário sem estabelecimento ativo.", 403);
 };

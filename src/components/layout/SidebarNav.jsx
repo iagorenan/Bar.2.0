@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { appNav, canSeeItem } from "@/lib/navigation";
 
-export default function SidebarNav({ staffRole, plan, isPlatformAdmin, onNavigate }) {
+export default function SidebarNav({ staffRole, plan, permissions = [], isPlatformAdmin, onNavigate }) {
   return (
     <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
       {appNav.map((group) => {
         const items = group.items.filter((item) =>
-          canSeeItem({ item, staffRole, plan, isPlatformAdmin }),
+          canSeeItem({ item, staffRole, plan, permissions, isPlatformAdmin }),
         );
         if (items.length === 0) return null;
         return (
