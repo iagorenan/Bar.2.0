@@ -5,6 +5,21 @@ import { requireUser } from "@/lib/auth-middleware";
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const apiKey = () => process.env.RESEND_API_KEY || "";
 
+const escapeHtml = (value) => String(value || "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[character]));
+
+export async function sendWelcomeEmail({ to, name }) {
+  const safeName = escapeHtml(name) || "cliente";
+  const baseUrl = process.env.PUBLIC_APP_URL || "";
+  const accessUrl = baseUrl ? `${baseUrl.replace(/\/$/, "")}/login` : "/login";
+  return sendResendEmail({
+    to,
+    subject: "Bem-vindo ao MesaOS",
+    html: `<h1>Bem-vindo ao MesaOS, ${safeName}!</h1><p>Sua conta foi criada com sucesso.</p><p>Acesse o sistema para começar a configurar sua operação:</p><p><a href="${escapeHtml(accessUrl)}">Acessar o MesaOS</a></p><p>Por segurança, nunca compartilhe sua senha.</p>`,
+    text: `Bem-vindo ao MesaOS, ${name || "cliente"}! Sua conta foi criada com sucesso. Acesse: ${accessUrl}. Por segurança, nunca compartilhe sua senha.`,
+    tags: ["welcome"],
+  });
+}
+
 export async function sendResendEmail({ to, subject, html, text, tags = [] }) {
   if (!apiKey()) throw fail("O envio de e-mail ainda não foi configurado no servidor.", 503);
   const from = process.env.RESEND_FROM_EMAIL || "MesaOS <onboarding@resend.dev>";

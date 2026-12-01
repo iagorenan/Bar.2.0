@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { createEntityClient, createSession, findUserByEmail, findUserFromRequest, getPool, hashPassword, stripPassword, verifyPassword } from "@/lib/db.server";
-import { sendResendEmail } from "@/lib/server/resend";
+import { sendResendEmail, sendWelcomeEmail } from "@/lib/server/resend";
 
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers });
 const cookie = (token, expires) => {
@@ -109,6 +109,7 @@ async function handle({ request, params }) {
       try { account = await client().entities.User.create({ email, full_name: String(body.full_name || ""), role: "user", staff_role: "", organization_id: "", establishment_id: "", password_hash: await hashPassword(password) }); }
       catch (error) { if (error.code === "ER_DUP_ENTRY") return json({ error: "Este e-mail ja possui uma conta." }, 409); throw error; }
       const session = await createSession(account.id);
+      sendWelcomeEmail({ to: email, name: body.full_name }).catch((error) => console.error("Falha ao enviar e-mail de boas-vindas:", error.message));
       return json({ user: account }, 201, { "Set-Cookie": cookie(session.token, session.expires) });
     }
     if (action === "forgot-password" && method === "POST") {
