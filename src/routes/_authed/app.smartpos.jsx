@@ -72,14 +72,14 @@ function SmartPosPage() {
   };
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col space-y-2">
       <PageHeader
         eyebrow="Operação"
         title="SmartPOS"
         description="Integração com terminal Android para pagamentos e recebimentos."
       />
 
-      <div className="flex-1 overflow-auto p-4 lg:p-6 space-y-6">
+      <div className="flex-1 space-y-6 overflow-auto p-4 lg:p-6">
         <Card>
           <CardHeader>
             <CardTitle>Enviar Pagamento para SmartPOS</CardTitle>
@@ -142,7 +142,7 @@ function SmartPosPage() {
             <CardTitle>Pagamentos Recentes</CardTitle>
           </CardHeader>
           <CardContent>
-            <table className="w-full text-sm">
+            <div className="overflow-x-auto rounded-xl border border-border/70"><table className="w-full min-w-[520px] text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-[11px] uppercase text-muted-foreground">
                   <th>Terminal</th>
@@ -161,7 +161,7 @@ function SmartPosPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </CardContent>
         </Card>
       </div>

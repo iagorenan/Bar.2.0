@@ -93,8 +93,8 @@ export default function DashboardPage() {
         />
       </div>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-[1.3fr_1fr]">
-        <section className="rounded-xl border border-border bg-card">
+      <div className="mt-8 grid gap-5 lg:grid-cols-[1.3fr_1fr]">
+        <section className="rounded-2xl border border-border/80 bg-card shadow-sm">
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <h2 className="text-[13px] font-medium">Pedidos recentes</h2>
             <Link to="/app/orders" className="text-[11px] text-muted-foreground hover:text-foreground">
@@ -129,7 +129,7 @@ export default function DashboardPage() {
           )}
         </section>
 
-        <section className="rounded-xl border border-border bg-card">
+        <section className="rounded-2xl border border-border/80 bg-card shadow-sm">
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <h2 className="text-[13px] font-medium">Chamados das mesas</h2>
             <span className="text-[11px] text-muted-foreground">{data?.calls?.length || 0} abertos</span>

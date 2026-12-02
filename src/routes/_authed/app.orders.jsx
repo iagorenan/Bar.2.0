@@ -58,14 +58,14 @@ function OrdersPage() {
   }, [orders, statusFilter, channel]);
 
   return (
-    <div>
+    <div className="space-y-6">
       <PageHeader
         eyebrow="Operação"
         title="Pedidos"
         description="Todos os canais entram aqui: salão, QR Menu, delivery e PDV. O status operacional é independente do financeiro."
       />
 
-      <div className="mb-5 flex flex-wrap items-center gap-2">
+      <div className="mb-6 flex flex-wrap items-center gap-2 rounded-2xl border border-border/70 bg-card/70 p-2 shadow-sm">
         {statusFilters.map((f) => (
           <button
             key={f.key}
@@ -95,11 +95,11 @@ function OrdersPage() {
       {isLoading ? (
         <p className="text-sm text-muted-foreground">Carregando pedidos…</p>
       ) : visible.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border px-6 py-16 text-center">
+        <div className="rounded-2xl border border-dashed border-border bg-card/60 px-6 py-16 text-center shadow-sm">
           <p className="text-[13px] text-muted-foreground">Nenhum pedido neste filtro.</p>
         </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {visible.map((order) => (
             <OrderCard
               key={order.id}

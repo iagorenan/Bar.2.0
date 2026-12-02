@@ -99,14 +99,14 @@ function TablesPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
         {(data?.tables || []).map((table) => {
           const tab = tabFor(table.id);
           return (
             <button
               key={table.id}
               onClick={() => setActive(table)}
-              className={`rounded-xl border p-4 text-left transition-transform hover:-translate-y-0.5 ${statusTone[table.status] || statusTone.free}`}
+              className={`rounded-2xl border p-4 text-left shadow-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-md ${statusTone[table.status] || statusTone.free}`}
             >
               <div className="flex items-center justify-between">
                 <p className="font-display text-lg">Mesa {table.label}</p>
@@ -129,7 +129,7 @@ function TablesPage() {
       </div>
 
       {(data?.tables || []).length === 0 && (
-        <div className="rounded-xl border border-dashed border-border px-6 py-16 text-center text-[13px] text-muted-foreground">
+        <div className="rounded-2xl border border-dashed border-border bg-card/60 px-6 py-16 text-center text-[13px] text-muted-foreground shadow-sm">
           Nenhuma mesa cadastrada ainda.
         </div>
       )}
