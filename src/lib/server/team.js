@@ -4,10 +4,13 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { requireTenantAccess } from "@/lib/server/entitlements";
 import { withTransaction, hashPassword, getPool } from "@/lib/db.server";
+import { PERMISSION_KEYS } from "@/lib/server/permissions";
+import { getEffectivePermissions } from "@/lib/server/authorization";
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const STAFF_ROLES = ["CLIENT_ADMIN", "MANAGER", "CASHIER", "WAITER", "KITCHEN", "DELIVERY", "CUSTOM"];
 const EFFECTS = ["INHERIT", "ALLOW", "DENY"];
+const audit = (service, actor, action, resourceType, resourceId, metadata = {}) => service.entities.PlatformAuditLog.create({ organization_id: actor.organization_id, establishment_id: actor.establishment_id, actor_id: actor.id, actor_email: actor.email, action, resource_type: resourceType, resource_id: resourceId, metadata: JSON.stringify(metadata) });
 const STANDARD_ROLE_PERMISSIONS = {
   CLIENT_ADMIN: ["dashboard.view", "orders.view", "orders.create", "orders.update", "orders.cancel", "tables.view", "tables.manage", "cash.view", "cash.open", "cash.close", "products.view", "products.manage", "stock.view", "stock.manage", "delivery.view", "reports.view", "employees.view", "employees.manage", "settings.view"],
   MANAGER: ["dashboard.view", "orders.view", "orders.create", "orders.update", "orders.cancel", "tables.view", "tables.manage", "cash.view", "cash.open", "cash.close", "products.view", "stock.view", "stock.manage", "delivery.view", "reports.view"],
@@ -50,7 +53,7 @@ export const listRoles = createServerFn({ method: "POST" })
   });
 
 export const createRole = createServerFn({ method: "POST" })
-  .validator(z.object({ name: z.string().min(2).max(80), description: z.string().max(240).optional(), permissions: z.array(z.string().min(3).max(100)).max(200).default([]) }))
+  .validator(z.object({ name: z.string().min(2).max(80), description: z.string().max(240).optional(), permissions: z.array(z.string().refine((permission) => PERMISSION_KEYS.has(permission), "Permissão inválida.")).max(200).default([]) }))
   .middleware([requireUser])
   .handler(async ({ data, context }) => {
     const service = context.getDatabase();
@@ -60,6 +63,7 @@ export const createRole = createServerFn({ method: "POST" })
     if (existing.length) throw fail("Já existe uma função com este nome.", 409);
     const id = crypto.randomUUID();
     await service.entities.Role.create({ id, organization_id: me.organization_id, establishment_id: me.establishment_id, name: data.name.trim(), description: data.description || "", type: "CUSTOM", is_system: false, is_active: true, permissions: data.permissions, created_by: me.id });
+    await audit(service, me, "ROLE_CREATED", "Role", id, { name: data.name.trim(), permissions: data.permissions });
     return { id };
   });
 
@@ -116,7 +120,7 @@ export const getUserPermissions = createServerFn({ method: "POST" })
   });
 
 export const setUserPermission = createServerFn({ method: "POST" })
-  .validator(z.object({ userId: z.string().max(64), permission: z.string().min(3).max(100), effect: z.enum(EFFECTS) }))
+  .validator(z.object({ userId: z.string().max(64), permission: z.string().refine((permission) => PERMISSION_KEYS.has(permission), "Permissão inválida."), effect: z.enum(EFFECTS) }))
   .middleware([requireUser])
   .handler(async ({ data, context }) => {
     const service = context.getDatabase();
@@ -124,10 +128,13 @@ export const setUserPermission = createServerFn({ method: "POST" })
     const target = await service.entities.User.get(data.userId);
     if (!target || target.organization_id !== me.organization_id || target.establishment_id !== me.establishment_id) throw fail("Usuário não encontrado.", 404);
     if (target.staff_role === "CLIENT_OWNER") throw fail("O proprietário não pode receber exceções comuns.", 403);
+    const actorPermissions = await getEffectivePermissions(service, me, { checkPlan: false });
+    if (me.staff_role !== "CLIENT_OWNER" && me.role !== "admin" && !actorPermissions.permissions.has("employees.permissions.manage")) throw fail("Sem autoridade para alterar permissões.", 403);
     const current = await service.entities.UserPermission.filter({ organization_id: me.organization_id, establishment_id: me.establishment_id, user_id: data.userId, permission: data.permission }, { limit: 1 });
     if (data.effect === "INHERIT") { if (current[0]) await service.entities.UserPermission.delete(current[0].id); return { ok: true }; }
     const payload = { organization_id: me.organization_id, establishment_id: me.establishment_id, user_id: data.userId, permission: data.permission, effect: data.effect, created_by: me.id };
     if (current[0]) await service.entities.UserPermission.update(current[0].id, payload); else await service.entities.UserPermission.create(payload);
+    await audit(service, me, "USER_PERMISSION_UPDATED", "UserPermission", current[0]?.id || "new", { userId: data.userId, permission: data.permission, effect: data.effect });
     return { ok: true };
   });
 
@@ -142,6 +149,7 @@ export const setStaffStatus = createServerFn({ method: "POST" })
     if (target.staff_role === "CLIENT_OWNER" || target.role === "admin") throw fail("O proprietário não pode ser bloqueado por esta operação.", 403);
     await service.entities.User.update(data.userId, { status: data.status });
     if (data.status !== "active") await getPool().query("DELETE FROM mesa_sessions WHERE user_id = ?", [data.userId]);
+    await audit(service, me, "STAFF_STATUS_CHANGED", "Staff", data.userId, { status: data.status });
     return { ok: true };
   });
 
@@ -154,7 +162,10 @@ export const resetStaffPassword = createServerFn({ method: "POST" })
     const target = await service.entities.User.get(data.userId);
     if (!target || target.organization_id !== me.organization_id || target.establishment_id !== me.establishment_id) throw fail("Usuário não encontrado.", 404);
     if (target.staff_role === "CLIENT_OWNER" || target.role === "admin") throw fail("A senha desta conta não pode ser redefinida por esta operação.", 403);
+    const actorPermissions = await getEffectivePermissions(service, me, { checkPlan: false });
+    if (me.staff_role !== "CLIENT_OWNER" && me.role !== "admin" && !actorPermissions.permissions.has("employees.password.reset")) throw fail("Sem autoridade para redefinir senha.", 403);
     await service.entities.User.update(data.userId, { password_hash: await hashPassword(data.password), must_change_password: true });
     await getPool().query("DELETE FROM mesa_sessions WHERE user_id = ?", [data.userId]);
+    await audit(service, me, "STAFF_PASSWORD_RESET", "Staff", data.userId, { reset_by: me.id });
     return { ok: true };
   });
