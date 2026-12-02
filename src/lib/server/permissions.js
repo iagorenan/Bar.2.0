@@ -94,6 +94,12 @@ export const PERMISSIONS = Object.freeze({
   SETTINGS_NOTIFICATIONS_UPDATE: "settings.notifications.update",
   AUDIT_VIEW: "audit.view",
   AUDIT_EXPORT: "audit.export",
+  CUSTOMERS_VIEW: "customers.view",
+  CUSTOMERS_CREATE: "customers.create",
+  CUSTOMERS_UPDATE: "customers.update",
+  CUSTOMERS_HISTORY_VIEW: "customers.history.view",
+  SUPPLIERS_VIEW: "suppliers.view",
+  SUPPLIERS_MANAGE: "suppliers.manage",
   WORKSPACE_MANAGE: "workspace.manage",
 });
 
@@ -102,6 +108,7 @@ export const PERMISSION_KEYS = Object.freeze(new Set(Object.values(PERMISSIONS))
 export const ROLE_PERMISSIONS = Object.freeze({
   CLIENT_OWNER: Object.values(PERMISSIONS),
   CLIENT_ADMIN: [
+    "customers.view", "customers.create", "customers.update", "customers.history.view", "suppliers.view", "suppliers.manage",
     "dashboard.view", "dashboard.sales.view", "dashboard.orders.view", "dashboard.financial.view",
     "orders.view", "orders.create", "orders.update", "orders.add_items", "orders.remove_items", "orders.change_status", "orders.cancel", "orders.history.view",
     "tables.view", "tables.create", "tables.update", "tables.open", "tables.close", "tabs.view", "tabs.create", "tabs.transfer", "tabs.split", "tabs.merge", "tabs.close",
@@ -111,9 +118,9 @@ export const ROLE_PERMISSIONS = Object.freeze({
     "delivery.view", "delivery.create", "delivery.update", "delivery.assign", "delivery.cancel", "delivery.complete", "delivery.regions.manage", "delivery.fees.manage",
     "finance.view", "finance.revenue.view", "finance.expenses.view", "finance.costs.view", "finance.profit.view", "finance.reports.view", "finance.reports.export",
     "employees.view", "employees.create", "employees.update", "employees.disable", "employees.password.reset", "employees.permissions.manage", "roles.view", "roles.create", "roles.update", "roles.delete", "roles.permissions.manage",
-    "reports.view", "reports.sales.view", "reports.products.view", "reports.employees.view", "reports.financial.view", "reports.export", "settings.view", "workspace.manage", "settings.update", "settings.store.update", "settings.payment.update", "settings.printers.update", "settings.integrations.update", "settings.notifications.update", "audit.view", "audit.export",
+    "reports.view", "reports.sales.view", "reports.products.view", "reports.employees.view", "reports.financial.view", "reports.export", "settings.view", "customers.view", "customers.create", "customers.update", "customers.history.view", "suppliers.view", "suppliers.manage", "workspace.manage", "settings.update", "settings.store.update", "settings.payment.update", "settings.printers.update", "settings.integrations.update", "settings.notifications.update", "audit.view", "audit.export",
   ],
-  MANAGER: ["workspace.manage", "dashboard.view", "dashboard.sales.view", "dashboard.orders.view", "orders.view", "orders.create", "orders.update", "orders.add_items", "orders.remove_items", "orders.change_status", "orders.cancel", "orders.history.view", "tables.view", "tables.create", "tables.update", "tables.open", "tables.close", "tabs.view", "tabs.create", "tabs.transfer", "tabs.split", "tabs.merge", "tabs.close", "cash.view", "cash.open", "cash.close", "cash.payment", "products.view", "products.update", "stock.view", "stock.entry", "stock.exit", "stock.history.view", "delivery.view", "delivery.update", "delivery.assign", "reports.view", "reports.sales.view"],
+  MANAGER: ["workspace.manage", "customers.view", "customers.create", "customers.update", "suppliers.view", "suppliers.manage", "dashboard.view", "dashboard.sales.view", "dashboard.orders.view", "orders.view", "orders.create", "orders.update", "orders.add_items", "orders.remove_items", "orders.change_status", "orders.cancel", "orders.history.view", "tables.view", "tables.create", "tables.update", "tables.open", "tables.close", "tabs.view", "tabs.create", "tabs.transfer", "tabs.split", "tabs.merge", "tabs.close", "cash.view", "cash.open", "cash.close", "cash.payment", "products.view", "products.update", "stock.view", "stock.entry", "stock.exit", "stock.history.view", "delivery.view", "delivery.update", "delivery.assign", "reports.view", "reports.sales.view"],
   CASHIER: ["dashboard.view", "dashboard.orders.view", "orders.view", "tables.view", "tabs.view", "tabs.close", "cash.view", "cash.open", "cash.close", "cash.payment", "cash.withdrawal", "cash.supply", "cash.history.view"],
   WAITER: ["dashboard.view", "dashboard.orders.view", "orders.view", "orders.create", "orders.update", "orders.add_items", "tables.view", "tables.open", "tabs.view", "tabs.create"],
   KITCHEN: ["orders.view", "orders.change_status"],

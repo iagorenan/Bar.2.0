@@ -8,7 +8,7 @@ const moduleByPermission = new Map([
   ["products.", "products"], ["categories.", "products"], ["modifiers.", "products"], ["menu.", "qrmenu"],
   ["stock.", "stock"], ["delivery.", "delivery"], ["finance.", "finance"], ["reports.", "reports"],
   ["employees.", "team"], ["roles.", "team"], ["settings.", "settings"], ["audit.", "audit"],
-  ["workspace.", "workspace"],
+  ["workspace.", "workspace"], ["customers.", "crm"], ["suppliers.", "stock"],
 ]);
 
 const moduleFor = (permission) => {

@@ -14,6 +14,7 @@ import {
   QrCode,
   Bike,
   Users,
+  UserRound,
   Settings,
   BadgeCheck,
   Building2,
@@ -67,6 +68,7 @@ export const appNav = [
     group: "Conta",
     items: [
       { to: "/app/users", label: "Equipe", icon: Users, roles: DONO, feature: "team" },
+      { to: "/app/customers", label: "Clientes", icon: UserRound, roles: GESTAO, feature: "crm" },
       { to: "/app/settings", label: "Configurações", icon: Settings, roles: DONO },
       { to: "/app/settings/integrations", label: "Integrações", icon: PlugZap, roles: DONO },
       { to: "/app/settings/subscription", label: "Minha assinatura", icon: BadgeCheck, roles: DONO },
@@ -93,7 +95,7 @@ const permissionByPath = {
   "/app/orders": "orders.view", "/app/live-orders": "orders.view", "/app/pos": "orders.create", "/app/tables": "tables.view",
   "/app/products": "products.view", "/app/categories": "categories.manage", "/app/inventory": "stock.view", "/app/stock": "stock.view",
   "/app/cash": "cash.view", "/app/reports": "reports.view", "/app/delivery": "delivery.view", "/app/users": "employees.view",
-  "/app/settings": "settings.view", "/app/qr-menu": "menu.qr.manage",
+  "/app/settings": "settings.view", "/app/qr-menu": "menu.qr.manage", "/app/customers": "customers.view",
 };
 
 export const canSeeItem = ({ item, staffRole, plan, permissions = [], isPlatformAdmin }) => {
