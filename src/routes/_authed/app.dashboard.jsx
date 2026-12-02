@@ -53,7 +53,7 @@ export default function DashboardPage() {
   const ticket = payments.length ? Math.round(revenue / payments.length) : 0;
 
   return (
-    <div>
+    <div className="space-y-6">
       <PageHeader
         eyebrow="Visão geral"
         title={`Bom dia, ${establishment?.name || "restaurante"}.`}
@@ -82,7 +82,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Recebido hoje" value={brl(revenue)} hint={`${payments.length} transações`} tone="primary" />
         <StatCard label="Pedidos hoje" value={orders.length} hint={`${openOrders.length} em andamento`} />
         <StatCard label="Ticket médio" value={brl(ticket)} hint="por transação confirmada" />
