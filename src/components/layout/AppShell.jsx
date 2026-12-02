@@ -85,9 +85,12 @@ export default function AppShell({ children }) {
         <div className="mx-3 rounded-xl border border-border bg-card px-3 py-2.5">
           <p className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Estabelecimento</p>
           {establishments.length > 1 ? (
-            <label htmlFor="establishment-switcher" className="sr-only">Selecionar estabelecimento</label><select id="establishment-switcher" value={establishment?.id || ""} onChange={(event) => changeEstablishment(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-[12px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <>
+              <label htmlFor="establishment-switcher" className="sr-only">Selecionar estabelecimento</label>
+              <select id="establishment-switcher" value={establishment?.id || ""} onChange={(event) => changeEstablishment(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-[12px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {establishments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
+              </select>
+            </>
           ) : <p className="mt-1 truncate text-[13px] font-medium">{establishment?.name}</p>}
           <Link
             to="/r/$slug"
