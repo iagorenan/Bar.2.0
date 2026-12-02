@@ -78,13 +78,14 @@ export default function AppShell({ children }) {
   const nav = <SidebarNav staffRole={staffRole} plan={plan} permissions={permissions} isPlatformAdmin={isPlatformAdmin} onNavigate={() => setOpen(false)} />;
 
   return (
-    <div className="min-h-screen bg-background lg:grid lg:grid-cols-[272px_1fr]">
-      <aside className="hidden h-screen flex-col border-r border-border bg-sidebar lg:sticky lg:top-0 lg:flex">
+    <div className="min-h-screen bg-background lg:grid lg:grid-cols-[280px_1fr]">
+      <a href="#main-content" className="sr-only z-[100] rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Pular para o conteúdo</a>
+      <aside className="hidden h-screen flex-col border-r border-sidebar-border bg-sidebar lg:sticky lg:top-0 lg:flex">
         <Brand subtitle={organization?.legal_name || establishment?.name || "Restaurante"} />
         <div className="mx-3 rounded-xl border border-border bg-card px-3 py-2.5">
           <p className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Estabelecimento</p>
           {establishments.length > 1 ? (
-            <select value={establishment?.id || ""} onChange={(event) => changeEstablishment(event.target.value)} className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 text-[12px] font-medium">
+            <label htmlFor="establishment-switcher" className="sr-only">Selecionar estabelecimento</label><select id="establishment-switcher" value={establishment?.id || ""} onChange={(event) => changeEstablishment(event.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-[12px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {establishments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           ) : <p className="mt-1 truncate text-[13px] font-medium">{establishment?.name}</p>}
@@ -141,7 +142,7 @@ export default function AppShell({ children }) {
           </div>
         )}
 
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
+        <main id="main-content" tabIndex="-1" className="min-w-0 flex-1 px-4 py-6 outline-none sm:px-6 lg:px-10 lg:py-9">
           <div className="mx-auto w-full max-w-6xl">{children}</div>
         </main>
       </div>
