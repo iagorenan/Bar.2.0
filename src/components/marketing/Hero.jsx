@@ -9,26 +9,23 @@ const sample = [
 
 export default function Hero() {
   return (
-    <section className="relative overflow-hidden">
+    <section className="relative overflow-hidden bg-[radial-gradient(circle_at_top_right,hsl(var(--primary)/0.12),transparent_38%),linear-gradient(180deg,hsl(var(--background)),hsl(var(--muted)/0.25))]">
       <div className="pointer-events-none absolute -top-40 left-1/2 h-[520px] w-[820px] -translate-x-1/2 rounded-full bg-primary/10 blur-[110px]" />
       <div className="relative mx-auto grid w-full max-w-6xl items-center gap-14 px-5 pb-20 pt-14 md:grid-cols-[1.05fr_0.95fr] md:pb-28 md:pt-20">
         <div>
           <span className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/5 px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-primary">
             Plataforma para restaurantes
           </span>
-          <h1 className="mt-6 font-display text-[2.6rem] leading-[1.05] tracking-tight md:text-6xl">
-            Seu restaurante inteiro
-            <br />
-            em um só <em className="italic text-primary">lugar</em>.
+            <h1 className="mt-6 text-balance font-display text-[2.7rem] leading-[1.02] tracking-tight md:text-6xl">
+            Gestão completa para restaurantes que querem crescer com controle.
           </h1>
-          <p className="mt-6 max-w-xl text-[15px] leading-relaxed text-muted-foreground md:text-base">
-            Catálogo único, mesas com QR Code, delivery próprio, PDV, caixa e pagamentos verificáveis. Cada
-            restaurante com seus dados isolados e sua assinatura administrada de ponta a ponta.
+          <p className="mt-6 max-w-xl text-pretty text-[15px] leading-relaxed text-muted-foreground md:text-base">
+            PDV, mesas, cardápio digital, cozinha, estoque, equipe, relatórios, fiscal e assinatura SaaS em uma única operação, com dados isolados por estabelecimento.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link
               to="/login"
-              className="group inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-transform hover:-translate-y-0.5"
+              className="group inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
               Ir para o sistema
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />

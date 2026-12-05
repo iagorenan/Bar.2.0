@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { mesaApi } from "@/lib/client";
 import { useWorkspace } from "@/lib/workspace";
 import { changePlan } from "@/lib/server/workspace";
+import { getSmartPosAddonStatus, requestSmartPosAddons } from "@/lib/server/smartpos-addons";
+import { createCustomerEfiCharge } from "@/lib/server/customer-billing";
 import { brl, formatDate, invoiceStatus, subscriptionLabel } from "@/lib/format";
 import PageHeader from "@/components/common/PageHeader";
 import StatCard from "@/components/common/StatCard";
@@ -21,7 +23,13 @@ export const Route = createFileRoute("/_authed/app/settings_/subscription")({
 function SubscriptionPage() {
   const { subscription, plan, organization, establishments, integrations, refresh } = useWorkspace();
   const requestChange = useServerFn(changePlan);
+  const fetchSmartPosAddon = useServerFn(getSmartPosAddonStatus);
+  const requestSmartPos = useServerFn(requestSmartPosAddons);
+  const createEfiCharge = useServerFn(createCustomerEfiCharge);
+  const [payment, setPayment] = useState(null);
   const [cycle, setCycle] = useState("monthly");
+  const [smartPosQuantity, setSmartPosQuantity] = useState(1);
+  const { data: smartPos = null, refetch: refetchSmartPos } = useQuery({ queryKey: ["smartpos-addon", organization?.id], enabled: Boolean(organization?.id), queryFn: () => fetchSmartPosAddon({ data: {} }) });
   const [busy, setBusy] = useState(false);
 
   const { data: plans = [] } = useQuery({
@@ -40,6 +48,22 @@ function SubscriptionPage() {
       return page.items;
     },
   });
+
+  const payInvoice = async (invoiceId, method) => {
+    setBusy(true);
+    try { setPayment(await createEfiCharge({ data: { invoiceId, method } })); toast.success("Cobrança gerada."); } catch (error) { toast.error(error?.message || "Não foi possível gerar a cobrança."); }
+    finally { setBusy(false); }
+  };
+
+  const requestMachines = async () => {
+    setBusy(true);
+    try {
+      await requestSmartPos({ data: { quantity: smartPosQuantity } });
+      await refetchSmartPos();
+      toast.success("Solicitação enviada para análise.");
+    } catch (error) { toast.error(error?.message || "Não foi possível solicitar máquinas."); }
+    finally { setBusy(false); }
+  };
 
   const change = async (planId) => {
     setBusy(true);
@@ -101,11 +125,13 @@ function SubscriptionPage() {
                   <div className="flex items-center gap-2">
                     <StatusPill map={invoiceStatus} value={invoice.status} />
                     <span className="num text-[12.5px]">{brl(invoice.amount_cents)}</span>
+                    {invoice.status !== "PAID" && <><Button size="sm" variant="outline" disabled={busy} onClick={() => payInvoice(invoice.id, "pix")}>Pix</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => payInvoice(invoice.id, "boleto")}>Boleto</Button></>}
                   </div>
                 </li>
               ))}
             </ul>
           )}
+          {payment && <div className="border-t border-border px-4 py-3 text-xs"><p className="font-medium">Cobrança {payment.method === "pix" ? "Pix" : "boleto"} gerada.</p>{payment.pixCopyPaste && <textarea readOnly className="mt-2 w-full rounded-lg border border-input bg-background p-2" value={payment.pixCopyPaste} />}{payment.barcode && <p className="mt-2 break-all">Código de barras: {payment.barcode}</p>}{payment.link && <a className="mt-2 inline-block text-primary underline" href={payment.link} target="_blank" rel="noreferrer">Abrir cobrança</a>}</div>}
         </section>
 
         <section className="rounded-xl border border-border bg-card p-4">
@@ -167,7 +193,14 @@ function SubscriptionPage() {
       </div>
 
       <section className="mt-4 rounded-xl border border-border bg-card px-4 py-3">
-        <p className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Add-ons e integrações</p>
+        <p className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Smart POS ConnectTEF</p>
+        <p className="mt-1 text-xs text-muted-foreground">Seu plano inclui {smartPos?.included ?? plan?.device_limit ?? 1} máquina. Máquinas adicionais custam R$ 30,00 por unidade.</p>
+        <div className="mt-3 flex flex-wrap items-end gap-3"><div><label htmlFor="smartpos-quantity" className="text-xs font-medium">Máquinas adicionais</label><input id="smartpos-quantity" type="number" min="1" max="100" value={smartPosQuantity} onChange={(event) => setSmartPosQuantity(Math.max(1, Math.min(100, Number(event.target.value) || 1)))} className="mt-1 block h-9 w-28 rounded-md border border-input bg-background px-3 text-sm" /></div><Button className="rounded-full" disabled={busy} onClick={requestMachines}>Solicitar ({brl((smartPos?.priceCents ?? 3000) * smartPosQuantity)})</Button></div>
+        {smartPos?.pending > 0 && <p className="mt-2 text-xs text-amber-700">{smartPos.pending} máquina(s) aguardando aprovação do financeiro.</p>}
+      </section>
+
+      <section className="mt-4 rounded-xl border border-border bg-card px-4 py-3">
+         <p className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Add-ons e integrações</p>
         <p className="mt-1 text-xs text-muted-foreground">Conectores externos ficam em sandbox até que a configuração seja validada pelo servidor.</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {DELIVERY_PROVIDERS.map((provider) => {

@@ -1,4 +1,5 @@
-﻿import { createServerFn } from "@tanstack/react-start";
+﻿import crypto from "node:crypto";
+import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { slugify } from "@/lib/format";
@@ -252,6 +253,39 @@ export const setOrganizationStatus = createServerFn({ method: "POST" })
       return { ok: true };
     });
   });
+
+export const listPlatformAddons = createServerFn({ method: "POST" })
+  .validator(z.object({ status: z.enum(["pending", "active", "rejected", "cancelled"]).optional() }).optional())
+  .middleware([requireUser])
+  .handler(async ({ data, context }) => {
+    const service = context.getDatabase();
+    await requirePlatformAdmin(service, context.user.id);
+    return service.entities.PlanAddon.filter(data?.status ? { status: data.status } : {}, { sort: "-created_date", limit: 500 });
+  });
+
+export const setPlanAddonStatus = createServerFn({ method: "POST" })
+  .validator(z.object({ addonId: z.string().min(1).max(64), status: z.enum(["active", "rejected", "cancelled"]) }))
+  .middleware([requireUser])
+  .handler(async ({ data, context }) => {
+    const service = context.getDatabase();
+    const actor = await requirePlatformAdmin(service, context.user.id);
+    const addon = await service.entities.PlanAddon.get(data.addonId);
+    if (!addon) throw fail("Add-on não encontrado.", 404);
+    const result = await service.entities.PlanAddon.update(data.addonId, { status: data.status, approved_at: data.status === "active" ? new Date().toISOString() : null, approved_by: actor.id });
+    await audit(service, actor, { action: data.status === "active" ? "PLAN_ADDON_APPROVED" : "PLAN_ADDON_REJECTED", resource_type: "PlanAddon", resource_id: data.addonId, organization_id: addon.organization_id, metadata: `${addon.addon_key || "addon"}: ${addon.quantity || 0}` });
+    return result;
+  });
+
+const planInput = z.object({ name: z.string().min(2).max(80), description: z.string().max(240).optional(), monthly_price_cents: z.number().int().min(0).max(100000000), annual_price_cents: z.number().int().min(0).max(100000000), trial_days: z.number().int().min(0).max(365), establishment_limit: z.number().int().min(1).max(10000), user_limit: z.number().int().min(1).max(100000), device_limit: z.number().int().min(0).max(100000).optional(), features: z.array(z.string().min(1).max(60)).max(100), status: z.enum(["active", "archived", "draft"]), sort_order: z.number().int().min(0).max(10000) });
+
+export const savePlatformPlan = createServerFn({ method: "POST" }).validator(z.object({ id: z.string().max(64).optional(), plan: planInput })).middleware([requireUser]).handler(async ({ data, context }) => {
+  const service = context.getDatabase();
+  const actor = await requirePlatformAdmin(service, context.user.id);
+  const payload = { ...data.plan, device_limit: data.plan.device_limit ?? 1 };
+  const result = data.id ? await service.entities.Plan.update(data.id, payload) : await service.entities.Plan.create({ id: crypto.randomUUID(), ...payload });
+  await audit(service, actor, { action: data.id ? "PLAN_UPDATED" : "PLAN_CREATED", resource_type: "Plan", resource_id: result.id, metadata: JSON.stringify({ name: payload.name, features: payload.features }) });
+  return result;
+});
 
 export const setSubscriptionStatus = createServerFn({ method: "POST" })
   .validator(z.object({

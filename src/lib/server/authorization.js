@@ -5,9 +5,9 @@ import { PERMISSION_KEYS, ROLE_PERMISSIONS, isKnownPermission } from "./permissi
 const activeStatuses = new Set(["active", "ACTIVE"]);
 const moduleByPermission = new Map([
   ["cash.", "pos"], ["orders.", "pos"], ["tables.", "tables"], ["tabs.", "tables"],
-  ["products.", "products"], ["categories.", "products"], ["modifiers.", "products"], ["menu.", "qrmenu"],
+  ["products.", "pos"], ["categories.", "pos"], ["modifiers.", "pos"], ["menu.", "qrmenu"], ["fiscal.", "fiscal"],
   ["stock.", "stock"], ["delivery.", "delivery"], ["finance.", "finance"], ["reports.", "reports"],
-  ["employees.", "team"], ["roles.", "team"], ["settings.", "settings"], ["audit.", "audit"],
+  ["employees.", "team"], ["roles.", "team"], ["audit.", "audit"], ["fiscal.", "fiscal"],
   ["workspace.", "workspace"], ["customers.", "crm"], ["suppliers.", "stock"],
 ]);
 

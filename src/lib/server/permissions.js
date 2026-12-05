@@ -99,8 +99,16 @@ export const PERMISSIONS = Object.freeze({
   CUSTOMERS_UPDATE: "customers.update",
   CUSTOMERS_HISTORY_VIEW: "customers.history.view",
   SUPPLIERS_VIEW: "suppliers.view",
-  SUPPLIERS_MANAGE: "suppliers.manage",
   WORKSPACE_MANAGE: "workspace.manage",
+  SAAS_FINANCE_VIEW: "saas.finance.view",
+  SAAS_FINANCE_MANAGE: "saas.finance.manage",
+  SAAS_VENDORS_MANAGE: "saas.vendors.manage",
+  SAAS_COMMISSIONS_MANAGE: "saas.commissions.manage",
+  SAAS_PAYOUTS_MANAGE: "saas.payouts.manage",
+  SAAS_EFI_MANAGE: "saas.efi.manage",
+  FISCAL_VIEW: "fiscal.view",
+  FISCAL_ISSUE: "fiscal.issue",
+  FISCAL_CANCEL: "fiscal.cancel",
 });
 
 export const PERMISSION_KEYS = Object.freeze(new Set(Object.values(PERMISSIONS)));
@@ -125,6 +133,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
   WAITER: ["dashboard.view", "dashboard.orders.view", "orders.view", "orders.create", "orders.update", "orders.add_items", "tables.view", "tables.open", "tabs.view", "tabs.create"],
   KITCHEN: ["orders.view", "orders.change_status"],
   DELIVERY: ["delivery.view", "delivery.update", "delivery.complete"],
+  FISCAL: ["fiscal.view", "fiscal.issue"],
 });
 
 export const isKnownPermission = (permission) => PERMISSION_KEYS.has(permission);

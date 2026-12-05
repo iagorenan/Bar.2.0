@@ -4,6 +4,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Plus, Pencil } from "lucide-react";
 import { mesaApi } from "@/lib/client";
+import { savePlatformPlan } from "@/lib/server/platform";
+import { useServerFn } from "@tanstack/react-start";
 import { brl, centsToInput, subscriptionLabel, toCents } from "@/lib/format";
 import { MODULE_CATALOG } from "@/lib/server/modules";
 import PageHeader from "@/components/common/PageHeader";
@@ -25,6 +27,7 @@ const empty = {
   trial_days: 14,
   establishment_limit: 1,
   user_limit: 3,
+  device_limit: 1,
   features: "pos, tables, qr_menu",
   status: "active",
 };
@@ -35,6 +38,7 @@ function PlansPage() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(empty);
   const [saving, setSaving] = useState(false);
+  const savePlan = useServerFn(savePlatformPlan);
 
   const { data: plans = [] } = useQuery({
     queryKey: ["plans"],
@@ -52,11 +56,17 @@ function PlansPage() {
       annual: centsToInput(plan.annual_price_cents),
       trial_days: plan.trial_days ?? 14,
       establishment_limit: plan.establishment_limit ?? 1,
-      user_limit: plan.user_limit ?? 3,
-      features: (plan.features || []).join(", "),
+       user_limit: plan.user_limit ?? 3,
+       device_limit: plan.device_limit ?? 1,
+       features: (plan.features || []).join(", "),
       status: plan.status || "active",
     });
     setOpen(true);
+  };
+
+  const toggleFeature = (key) => {
+    const current = form.features.split(",").map((item) => item.trim()).filter(Boolean);
+    setForm({ ...form, features: current.includes(key) ? current.filter((item) => item !== key).join(", ") : [...current, key].join(", ") });
   };
 
   const save = async () => {
@@ -70,16 +80,16 @@ function PlansPage() {
         annual_price_cents: toCents(form.annual),
         trial_days: Number(form.trial_days) || 0,
         establishment_limit: Number(form.establishment_limit) || 1,
-        user_limit: Number(form.user_limit) || 1,
-        features: form.features
+       user_limit: Number(form.user_limit) || 1,
+         device_limit: Number(form.device_limit) || 1,
+         features: form.features
           .split(",")
           .map((item) => item.trim())
           .filter(Boolean),
         status: form.status,
         sort_order: editing?.sort_order ?? plans.length,
       };
-      if (editing) await mesaApi.entities.Plan.update(editing.id, payload);
-      else await mesaApi.entities.Plan.create(payload);
+       await savePlan({ data: { id: editing?.id, plan: payload } });
       toast.success("Plano salvo.");
       setOpen(false);
       setEditing(null);
@@ -139,8 +149,8 @@ function PlansPage() {
             <div className="mt-2 flex flex-wrap gap-1">
               {(plan.features || []).map((feature) => (
                 <span key={feature} className="rounded-full bg-secondary px-2 py-0.5 text-[10px] text-foreground/70">
-                  {feature}
-                </span>
+                   {MODULE_CATALOG.find((module) => module.key === feature)?.name || feature}
+                 </span>
               ))}
             </div>
             <p className="mt-2 text-[10px] uppercase tracking-[0.12em] text-muted-foreground">{plan.status === "archived" ? "arquivado" : "ativo"}</p>
@@ -184,6 +194,10 @@ function PlansPage() {
                 <Input type="number" value={form.user_limit} onChange={(e) => setForm({ ...form, user_limit: e.target.value })} />
               </div>
               <div className="space-y-1.5">
+                <Label>Smart POS incluído</Label>
+                <Input type="number" min="0" value={form.device_limit} onChange={(e) => setForm({ ...form, device_limit: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
                 <Label>Situação</Label>
                 <select
                   value={form.status}
@@ -195,12 +209,14 @@ function PlansPage() {
                 </select>
               </div>
             </div>
-            <div className="space-y-1.5">
-              <Label>Módulos (separados por vírgula)</Label>
-              <Input value={form.features} onChange={(e) => setForm({ ...form, features: e.target.value })} placeholder="pos, tables, qr_menu, delivery, reports, team" />
-              <p className="text-[10.5px] text-muted-foreground">
-                Use as chaves: {MODULE_CATALOG.map((module) => module.key).join(", ")}.
-              </p>
+            <div className="space-y-3">
+              <div><Label>Funcionalidades liberadas</Label><p className="text-xs text-muted-foreground">Ative ou desative cada módulo para este plano.</p></div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {MODULE_CATALOG.map((module) => {
+                  const enabled = form.features.split(",").map((item) => item.trim()).includes(module.key);
+                  return <button type="button" key={module.key} onClick={() => toggleFeature(module.key)} aria-pressed={enabled} className={`flex items-start gap-3 rounded-xl border p-3 text-left transition-colors ${enabled ? "border-primary/50 bg-primary/5" : "border-border bg-muted/20 opacity-70"}`}><span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border text-xs ${enabled ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background"}`}>{enabled ? "✓" : ""}</span><span><strong className="block text-sm">{module.name}</strong><span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{module.description}</span><span className="mt-1 block text-[10px] uppercase tracking-wide text-muted-foreground">{module.group}</span></span></button>;
+                })}
+              </div>
             </div>
             <Button className="w-full rounded-full" onClick={save} disabled={saving}>
               {saving ? "Salvando…" : "Salvar plano"}

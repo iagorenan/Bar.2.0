@@ -17,7 +17,9 @@ CREATE TABLE IF NOT EXISTS mesa_records (
   KEY idx_entity_email (entity_type, lookup_email),
   KEY idx_entity_slug (entity_type, lookup_slug),
   UNIQUE KEY uq_user_email (user_email),
-  UNIQUE KEY uq_establishment_slug (establishment_slug)
+  UNIQUE KEY uq_establishment_slug (establishment_slug),
+  KEY idx_finance_saas_org_created (entity_type, organization_id, created_at),
+  KEY idx_finance_saas_status (entity_type, lookup_slug)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS mesa_sessions (

@@ -1,6 +1,7 @@
 ﻿import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { mesaApi } from "@/lib/client";
 import { updateOperationalOrder } from "@/lib/server/workspace";
 import { useServerFn } from "@tanstack/react-start";
@@ -52,6 +53,7 @@ function LiveOrdersPage() {
   const update = useMutation({
     mutationFn: ({ id, patch }) => updateStatus({ data: { id, status: patch.status } }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["live-orders"] }),
+    onError: (error) => toast.error(error?.message || "Não foi possível atualizar o pedido."),
   });
 
   const visible = useMemo(() => {

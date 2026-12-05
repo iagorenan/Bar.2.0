@@ -50,6 +50,18 @@ export async function requireTenantAccess(db, user, moduleKey = "") {
   return { organization: entitlements.organization, subscription: entitlements.subscription, plan: entitlements.plan, module, modules: entitlements.modules };
 }
 
+export const SMARTPOS_ADDON_KEY = "smartpos_terminal";
+export const SMARTPOS_ADDON_PRICE_CENTS = 3000;
+
+export async function getSmartPosLimit(db, organizationId) {
+  const entitlements = await getTenantEntitlements(db, organizationId);
+  if (!entitlements.allowed) throw fail(entitlements.reason, 403);
+  const included = Math.max(0, Number(entitlements.plan?.device_limit ?? 0));
+  const addons = await db.entities.PlanAddon.filter({ organization_id: organizationId, addon_key: SMARTPOS_ADDON_KEY, status: "active" });
+  const extra = addons.reduce((total, addon) => total + Math.max(0, Number(addon.quantity || 0)), 0);
+  return { included, extra, total: included + extra, addonPriceCents: SMARTPOS_ADDON_PRICE_CENTS };
+}
+
 export async function assertTenantLimit(db, organizationId, limitName, attemptedCount) {
   const entitlements = await getTenantEntitlements(db, organizationId);
   if (!entitlements.allowed) throw fail(entitlements.reason, 403);

@@ -7,6 +7,7 @@ import { mesaApi } from "@/lib/client";
 import { MODULE_CATALOG, setOrganizationModule } from "@/lib/server/modules";
 import PageHeader from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
+import { formatDateTime, brl } from "@/lib/format";
 
 export const Route = createFileRoute("/_authed/platform/modules")({
   component: PlatformModulesPage,

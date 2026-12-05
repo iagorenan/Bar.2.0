@@ -70,6 +70,7 @@ export const appNav = [
       { to: "/app/users", label: "Equipe", icon: Users, roles: DONO, feature: "team" },
       { to: "/app/customers", label: "Clientes", icon: UserRound, roles: GESTAO, feature: "crm" },
       { to: "/app/settings", label: "Configurações", icon: Settings, roles: DONO },
+      { to: "/app/settings/incidents", label: "Erros e falhas", icon: ShieldCheck, roles: DONO },
       { to: "/app/settings/integrations", label: "Integrações", icon: PlugZap, roles: DONO },
       { to: "/app/settings/subscription", label: "Minha assinatura", icon: BadgeCheck, roles: DONO },
     ],
@@ -84,9 +85,11 @@ export const platformNav = [
       { to: "/platform/organizations", label: "Organizações", icon: Building2 },
       { to: "/platform/plans", label: "Planos", icon: Tags },
       { to: "/platform/modules", label: "Módulos", icon: PlugZap },
+      { to: "/platform/addons", label: "Add-ons", icon: CreditCard },
       { to: "/platform/subscriptions", label: "Assinaturas", icon: Repeat },
       { to: "/platform/invoices", label: "Cobranças", icon: ReceiptText },
       { to: "/platform/audit", label: "Auditoria", icon: ShieldCheck },
+      { to: "/platform/incidents", label: "Erros e falhas", icon: ShieldCheck },
     ],
   },
 ];
@@ -95,7 +98,7 @@ const permissionByPath = {
   "/app/orders": "orders.view", "/app/live-orders": "orders.view", "/app/pos": "orders.create", "/app/tables": "tables.view",
   "/app/products": "products.view", "/app/categories": "categories.manage", "/app/inventory": "stock.view", "/app/stock": "stock.view",
   "/app/cash": "cash.view", "/app/reports": "reports.view", "/app/delivery": "delivery.view", "/app/users": "employees.view",
-  "/app/settings": "settings.view", "/app/qr-menu": "menu.qr.manage", "/app/customers": "customers.view",
+  "/app/settings": "settings.view", "/app/settings/incidents": "settings.view", "/app/settings/integrations": "settings.integrations.update", "/app/settings/subscription": "settings.view", "/app/qr-menu": "menu.qr.manage", "/app/customers": "customers.view",
 };
 
 export const canSeeItem = ({ item, staffRole, plan, permissions = [], isPlatformAdmin }) => {

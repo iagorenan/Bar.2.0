@@ -7,7 +7,7 @@ import mysql from "mysql2/promise";
 const ENTITY_NAMES = new Set([
   "Organization", "User", "Plan", "Subscription", "SubscriptionInvoice", "PlatformAuditLog",
   "Establishment", "Category", "Product", "AddonGroup", "DiningTable", "Tab", "Order",
-  "Payment", "CashSession", "ServiceCall", "DeliveryIntegration", "IntegrationEvent", "IntegrationProductMapping", "SmartPosTerminal", "PlanAddon", "OrganizationModule", "Role", "UserPermission", "Customer", "Supplier",
+  "Payment", "CashSession", "ServiceCall", "DeliveryIntegration", "IntegrationEvent", "IntegrationProductMapping", "SmartPosTerminal", "PlanAddon", "OrganizationModule", "Role", "UserPermission", "Customer", "Supplier", "SaaSVendor", "CommissionRule", "SaaSCommission", "EfiTransaction", "EfiWebhookEvent", "SaaSPayout", "EfiIntegrationConfig", "FiscalDocument", "SystemIncident",
 ]);
 const ESTABLISHMENT_ENTITIES = new Set(["Category", "Product", "AddonGroup", "DiningTable", "Tab", "Order", "Payment", "CashSession", "ServiceCall", "DeliveryIntegration", "IntegrationProductMapping", "IntegrationEvent", "SmartPosTerminal", "Role", "UserPermission", "Customer", "Supplier"]);
 const ORGANIZATION_MANAGERS = new Set(["CLIENT_OWNER", "CLIENT_ADMIN", "MANAGER"]);
@@ -250,7 +250,7 @@ async function seedPlans() {
   const [rows] = await db.query("SELECT COUNT(*) AS total FROM mesa_records WHERE entity_type = 'Plan'");
   if (Number(rows[0].total)) return;
   const plans = [
-    { name: "Starter", description: "Para começar a organizar a operação.", monthly_price_cents: 4990, annual_price_cents: 49900, trial_days: 14, establishment_limit: 1, user_limit: 3, device_limit: 2, features: ["pos", "tables", "reports"], status: "active", sort_order: 1 },
+    { name: "Starter", description: "Para começar a organizar a operação.", monthly_price_cents: 4990, annual_price_cents: 49900, trial_days: 14, establishment_limit: 1, user_limit: 3, device_limit: 1, features: ["pos", "tables", "reports"], status: "active", sort_order: 1 },
     { name: "Professional", description: "Mais canais e equipe para crescer.", monthly_price_cents: 9990, annual_price_cents: 99900, trial_days: 14, establishment_limit: 2, user_limit: 10, device_limit: 6, features: ["pos", "tables", "reports", "qr_menu", "delivery", "team"], status: "active", sort_order: 2 },
     { name: "Business", description: "Gestão completa para operações maiores.", monthly_price_cents: 19990, annual_price_cents: 199900, trial_days: 14, establishment_limit: 5, user_limit: 30, device_limit: 15, features: ["pos", "tables", "reports", "qr_menu", "delivery", "team"], status: "active", sort_order: 3 },
   ];

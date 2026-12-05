@@ -44,6 +44,25 @@ export const marketingPlans = [
 ];
 
 export const modules = [
+  { title: "PDV rápido", body: "Registre vendas no balcão com produtos, adicionais, descontos e múltiplas formas de pagamento." },
+  { title: "Mesas e comandas", body: "Acompanhe ocupação, consumo, transferência e fechamento de mesas em tempo real." },
+  { title: "Cardápio digital", body: "Publique cardápio por QR Code com categorias, produtos, disponibilidade e pedidos do cliente." },
+  { title: "Pedidos centralizados", body: "Salão, balcão e delivery entram no mesmo fluxo operacional, com status e histórico." },
+  { title: "Cozinha e produção", body: "Distribua pedidos por setor, acompanhe preparo e sinalize pedidos prontos." },
+  { title: "Entregas próprias", body: "Gerencie pedidos para entrega e retirada, com status e histórico da operação." },
+  { title: "Estoque e fornecedores", body: "Controle entradas, saídas, ajustes, estoque mínimo e cadastro de fornecedores." },
+  { title: "Caixa e financeiro", body: "Abra e feche caixa, registre pagamentos, sangrias, suprimentos e acompanhe resultados." },
+  { title: "Equipe e permissões", body: "Cadastre funcionários, funções personalizadas e controle o acesso de cada operação." },
+  { title: "Clientes e relacionamento", body: "Mantenha a base de clientes, histórico e informações para ações de fidelização." },
+  { title: "Relatórios gerenciais", body: "Consulte vendas, produtos, desempenho e indicadores para decidir com dados reais." },
+  { title: "Emissão fiscal", body: "Prepare a operação para NFC-e, NF-e e NFS-e conforme o plano e a configuração fiscal." },
+  { title: "Smart POS e pagamentos", body: "Conecte terminais e controle pagamentos, respeitando os limites e add-ons do plano." },
+  { title: "Integrações de delivery", body: "Centralize pedidos de canais como iFood, 99Food e Uber Eats quando habilitados." },
+  { title: "Assinatura SaaS", body: "Planos, módulos, limites, cobranças e add-ons administrados em um portal central." },
+  { title: "Portal multiestabelecimento", body: "Gerencie organizações, estabelecimentos, usuários e permissões com isolamento de dados." },
+];
+
+export const legacyModules = [
   {
     title: "Catálogo único",
     body: "Um produto cadastrado uma vez, vendido no salão, no QR Code e no delivery. Preço por canal quando fizer sentido.",

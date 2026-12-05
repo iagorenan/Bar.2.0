@@ -24,7 +24,7 @@ const entityApi = (entity) => ({
   async delete(id) { return request(`/api/entities/${encodeURIComponent(entity)}?id=${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ action: "delete" }) }); },
 });
 
-const entityNames = ["Organization", "User", "Plan", "PlanAddon", "OrganizationModule", "Subscription", "SubscriptionInvoice", "PlatformAuditLog", "Establishment", "Category", "Product", "AddonGroup", "DiningTable", "Tab", "Order", "Payment", "CashSession", "ServiceCall", "DeliveryIntegration", "IntegrationEvent", "IntegrationProductMapping", "SmartPosTerminal"];
+const entityNames = ["Organization", "User", "Plan", "PlanAddon", "OrganizationModule", "Subscription", "SubscriptionInvoice", "PlatformAuditLog", "Customer", "Supplier", "SaaSVendor", "CommissionRule", "SaaSCommission", "EfiTransaction", "EfiWebhookEvent", "SaaSPayout", "EfiIntegrationConfig", "SystemIncident", "Establishment", "Category", "Product", "AddonGroup", "DiningTable", "Tab", "Order", "Payment", "CashSession", "ServiceCall", "DeliveryIntegration", "IntegrationEvent", "IntegrationProductMapping", "SmartPosTerminal"];
 const entities = Object.fromEntries(entityNames.map((name) => [name, entityApi(name)]));
 
 export const mesaApi = {

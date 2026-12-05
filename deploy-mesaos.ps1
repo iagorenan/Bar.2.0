@@ -13,7 +13,7 @@ $ErrorActionPreference = "Stop"
 
 # --- Configuracao ------------------------------------------------------------
 $root         = Split-Path -Parent $MyInvocation.MyCommand.Path
-$target       = "lotustelecom@100.74.62.94"
+$target = "lotustelecom@192.168.1.234"
 $remoteTarget = "/home/lotustelecom/mesaos"
 $stamp        = Get-Date -Format "yyyyMMdd-HHmmss"
 $sshKey       = Join-Path $env:USERPROFILE ".ssh\mesaos_deploy"
@@ -76,6 +76,7 @@ ARCHIVE="/tmp/mesaos-deploy-${STAMP}.tar.gz"
 HOME_DIR="/home/lotustelecom"
 TARGET="$HOME_DIR/mesaos"
 OLD="$HOME_DIR/Bar.2.0"
+LEGACY="$HOME_DIR/mesaos"
 BACKUP="$HOME_DIR/mesaos-backups/${STAMP}"
 STAGE="$HOME_DIR/.mesaos-stage-${STAMP}"
 
@@ -103,6 +104,19 @@ while IFS= read -r -d '' f; do
 done < <(find . -type f -print0)
 cd -
 
+# --- Preserva o .env da instalacao anterior antes do fallback -----------------
+# --- Reutiliza .env somente quando o destino não possui configuração ----------
+if [[ ! -f "$TARGET/.env" ]]; then
+  for DIR in "$OLD" "$LEGACY"; do
+    if [[ -f "$DIR/.env" ]]; then
+      echo ".env nao encontrado em $TARGET. Reutilizando configuracao de $DIR."
+      cp -p "$DIR/.env" "$TARGET/.env"
+      chmod 600 "$TARGET/.env"
+      break
+    fi
+  done
+fi
+
 # --- Gera .env a partir de .env.example se ainda nao existir ----------------
 if [[ ! -f "$TARGET/.env" ]]; then
     if [[ -f "$TARGET/.env.example" ]]; then
@@ -113,6 +127,16 @@ if [[ ! -f "$TARGET/.env" ]]; then
         echo "ERRO: nem .env nem .env.example disponiveis em $TARGET" >&2
         exit 2
     fi
+fi
+
+# --- Valida variaveis obrigatorias antes do Compose --------------------------
+set -a
+source "$TARGET/.env"
+set +a
+if [[ -z "${MYSQL_PASSWORD:-}" || -z "${MYSQL_ROOT_PASSWORD:-}" ]]; then
+    echo "ERRO: MYSQL_PASSWORD e MYSQL_ROOT_PASSWORD precisam estar preenchidos em $TARGET/.env" >&2
+    echo "O deploy foi interrompido antes de alterar containers ou volumes." >&2
+    exit 2
 fi
 
 # --- Override do docker-compose (banco preservado em volume dedicado) -------
@@ -159,7 +183,7 @@ if [[ "$healthy" -ne 1 ]]; then
 fi
 
 echo "Rodando migracoes..."
-(cd "$TARGET" && docker compose exec -T app node scripts/migrate.js) || true
+(cd "$TARGET" && docker compose exec -T app node scripts/migrate.js)
 
 # --- Arquiva instalacao legada ---------------------------------------------
 if [[ -d "$OLD" ]]; then

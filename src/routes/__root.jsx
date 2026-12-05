@@ -3,6 +3,9 @@ import { DefaultCatchBoundary } from "@/components/DefaultCatchBoundary";
 import { NotFound } from "@/components/NotFound";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/lib/AuthContext";
+import { reportSystemIncident } from "@/lib/server/system-incidents";
+import { useServerFn } from "@tanstack/react-start";
+import { useEffect } from "react";
 import appCss from "@/index.css?url";
 
 export const Route = createRootRoute({
@@ -32,6 +35,14 @@ export const Route = createRootRoute({
 });
 
 function RootComponent() {
+  const report = useServerFn(reportSystemIncident);
+  useEffect(() => {
+    const onError = (event) => report({ data: { source: "interface", severity: "error", message: event.error?.message || event.message || "Erro de interface", path: window.location.pathname } }).catch(() => {});
+    const onRejection = (event) => report({ data: { source: "promessa", severity: "failure", message: event.reason?.message || "Falha assíncrona", path: window.location.pathname } }).catch(() => {});
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => { window.removeEventListener("error", onError); window.removeEventListener("unhandledrejection", onRejection); };
+  }, [report]);
   return (
     <AuthProvider>
       <Outlet />

@@ -5,7 +5,7 @@ import { requireTenantAccess } from "@/lib/server/entitlements";
 import { authorize, hasPermission } from "@/lib/server/authorization";
 
 const json = (body, status = 200) => Response.json(body, { status });
-const publicEntities = new Set(["Establishment", "Category", "Product", "AddonGroup"]);
+const publicEntities = new Set(["Establishment", "Category", "Product", "AddonGroup", "Plan"]);
 const canManage = (user) => user?.role === "admin" || ["CLIENT_OWNER", "CLIENT_ADMIN", "MANAGER"].includes(user?.staff_role);
 const permissionByEntity = {
   Category: "categories.manage", Product: "products.update", AddonGroup: "modifiers.manage",
@@ -19,7 +19,7 @@ const permissionFor = (entity, action, data = {}) => {
   if (entity === "User") return action === "create" ? "employees.create" : "employees.update";
   return permissionByEntity[entity] || "";
 };
-const adminOnlyEntities = new Set(["User", "Organization", "Plan", "Subscription", "SubscriptionInvoice", "PlatformAuditLog", "PlanAddon", "OrganizationModule"]);
+const adminOnlyEntities = new Set(["User", "Organization", "Plan", "Subscription", "SubscriptionInvoice", "PlatformAuditLog", "OrganizationModule"]);
 const serverManagedEntities = new Set(["User", "Organization", "Subscription", "SubscriptionInvoice", "PlatformAuditLog", "Payment", "CashSession", "Tab", "Order", "DiningTable", "DeliveryIntegration", "IntegrationProductMapping", "IntegrationEvent", "SmartPosTerminal", "OrganizationModule"]);
 const writableFields = {
   Category: new Set(["name", "sort_order", "active"]),
@@ -88,8 +88,12 @@ async function handle({ request, params }) {
       query = queryResult.data;
       if (entity === "User") return json({ error: "Consulte a equipe pelo endpoint autenticado de equipe." }, 403);
       if (entity === "SmartPosTerminal" && !user) return json({ error: "Não autorizado." }, 401);
-      if (!user) {
-        if (!publicEntities.has(entity)) return json({ error: "Não autorizado." }, 401);
+       if (!user) {
+         if (!publicEntities.has(entity)) return json({ error: "Não autorizado." }, 401);
+         if (entity === "Plan") {
+           const plans = await createEntityClient().entities.Plan.filter({ status: "active" }, { sort: "sort_order", limit: 100 });
+           return json(plans.map((plan) => sanitizeRecord(plan)));
+         }
         const establishmentId = query.establishment_id;
         if (entity !== "Establishment" && !establishmentId) return json({ error: "Consulta pública incompleta." }, 400);
         const publicQuery = entity === "Product" ? { ...query, available: true, delivery_enabled: true } : entity === "Category" || entity === "AddonGroup" ? { ...query, active: true } : query;
@@ -110,7 +114,7 @@ async function handle({ request, params }) {
         }));
       }
       if (ownerReadEntities.has(entity) && user.role !== "admin" && !["CLIENT_OWNER", "CLIENT_ADMIN"].includes(user.staff_role)) return json({ error: "Acesso restrito ao proprietario ou administrador do cliente." }, 403);
-      const moduleByEntity = { DiningTable: "tables", Tab: "tables", Order: "pos", Payment: "pos", CashSession: "pos", SmartPosTerminal: "smartpos" };
+const moduleByEntity = { Product: "pos", Category: "pos", AddonGroup: "pos", DiningTable: "tables", Tab: "tables", Order: "pos", Payment: "pos", CashSession: "pos", SmartPosTerminal: "smartpos" };
       const tenantAccess = selfServiceReadEntities.has(entity) ? null : await requireTenantAccess(createEntityClient(), user, moduleByEntity[entity] || "");
       const stockModule = tenantAccess?.modules?.get("stock");
       const canSeeStock = user.role === "admin" || (stockModule ? stockModule.status === "active" : tenantAccess?.plan?.features?.includes("stock"));
@@ -189,9 +193,9 @@ async function handle({ request, params }) {
         const safe = new Set(["name", "slug", "description", "logo_url", "banner_url", "primary_color", "phone", "whatsapp", "address_line", "city", "state", "opening_hours", "is_open", "storefront_enabled", "delivery_enabled", "pickup_enabled", "qr_menu_enabled", "delivery_fee_cents", "minimum_order_cents", "estimated_delivery_minutes", "delivery_zones", "payment_cash_enabled", "payment_card_enabled", "payment_pix_enabled", "pix_key", "pix_key_type", "pix_receiver_name", "pix_receiver_city"]);
         if (!canManage(user) || Object.keys(payload.data).some((field) => !safe.has(field))) return json({ error: "Campos de estabelecimento inválidos para esta operação." }, 403);
         if (user.role !== "admin" && existing.id !== user.establishment_id) return json({ error: "Estabelecimento fora do seu acesso." }, 403);
-        const parsedEstablishment = establishmentSchema.safeParse(payload.data);
-        if (!parsedEstablishment.success) return json({ error: "Dados de estabelecimento invalidos." }, 400);
-        payload.data = parsedEstablishment.data;
+         const parsedEstablishment = establishmentSchema.partial().safeParse(payload.data);
+         if (!parsedEstablishment.success) return json({ error: "Dados de estabelecimento invalidos." }, 400);
+         payload.data = parsedEstablishment.data;
       }
       if (entity === "User" ? (user.role !== "admin" && !["CLIENT_OWNER", "CLIENT_ADMIN"].includes(user.staff_role)) : !canManage(user)) return json({ error: "Sem permissão para alterar este registro." }, 403);
       const updatePermission = permissionFor(entity, "update", payload.data);

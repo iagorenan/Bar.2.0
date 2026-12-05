@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS mesa_fiscal_documents (
+  id CHAR(36) NOT NULL,
+  organization_id CHAR(36) NOT NULL,
+  establishment_id CHAR(36) NOT NULL,
+  document_type VARCHAR(16) NOT NULL,
+  environment VARCHAR(16) NOT NULL,
+  idempotency_key VARCHAR(120) NOT NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'pending',
+  access_key VARCHAR(60) NULL,
+  protocol VARCHAR(40) NULL,
+  amount_cents INT UNSIGNED NOT NULL,
+  xml_path VARCHAR(255) NULL,
+  pdf_path VARCHAR(255) NULL,
+  payload JSON NOT NULL,
+  response JSON NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_fiscal_idempotency (organization_id, establishment_id, document_type, idempotency_key),
+  KEY idx_fiscal_scope_status (organization_id, establishment_id, status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

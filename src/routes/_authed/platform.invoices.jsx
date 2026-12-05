@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { mesaApi } from "@/lib/client";
 import { createSubscriptionInvoice, registerInvoicePayment } from "@/lib/server/platform";
+import { createHomologationCharge } from "@/lib/server/efi-homologation";
 import { brl, centsToInput, formatDate, invoiceStatus, methodLabel, toCents } from "@/lib/format";
 import PageHeader from "@/components/common/PageHeader";
 import StatusPill from "@/components/common/StatusPill";
@@ -21,6 +22,7 @@ function InvoicesPage() {
   const queryClient = useQueryClient();
   const confirmPayment = useServerFn(registerInvoicePayment);
   const createInvoice = useServerFn(createSubscriptionInvoice);
+  const createEfiTestCharge = useServerFn(createHomologationCharge);
   const [subscriptionId, setSubscriptionId] = useState("");
   const [amount, setAmount] = useState("");
   const [dueAt, setDueAt] = useState(new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
@@ -45,6 +47,20 @@ function InvoicesPage() {
   };
 
   const orgName = (id) => (data?.organizations || []).find((org) => org.id === id)?.legal_name || "—";
+
+  const generateHomologation = async () => {
+    const subscription = (data?.subscriptions || []).find((item) => item.id === subscriptionId);
+    if (!subscription) return toast.error("Selecione uma assinatura.");
+    const cents = amount ? toCents(amount) : Number(subscription.amount_cents || 0);
+    if (cents <= 0) return toast.error("Informe o valor da cobrança.");
+    setCreating(true);
+    try {
+      await createEfiTestCharge({ data: { organizationId: subscription.organization_id, subscriptionId: subscription.id, planId: subscription.plan_id, amountCents: cents } });
+      toast.success("Cobrança de homologação criada na Efí.");
+      refresh();
+    } catch (error) { toast.error(error?.message || "Não foi possível criar a cobrança de homologação."); }
+    finally { setCreating(false); }
+  };
 
   const generate = async (event) => {
     event.preventDefault();
@@ -170,10 +186,8 @@ function InvoicesPage() {
               {creating ? "Gerando…" : "Gerar cobrança"}
             </Button>
           </form>
-          <p className="mt-3 text-[10.5px] leading-relaxed text-muted-foreground">
-            A confirmação de pagamento registra a evidência financeira e reativa a assinatura. Cobrança recorrente
-            automática (Pix/cartão) depende da conexão do provedor de pagamentos.
-          </p>
+          <Button type="button" variant="outline" className="mt-3 w-full rounded-full" disabled={creating} onClick={generateHomologation}>Gerar cobrança Efí (homologação)</Button>
+          <p className="mt-3 text-[10.5px] leading-relaxed text-muted-foreground">A cobrança de homologação usa exclusivamente o ambiente sandbox da Efí e não movimenta valores reais.</p>
         </section>
       </div>
     </div>

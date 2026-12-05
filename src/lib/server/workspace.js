@@ -188,7 +188,7 @@ export const updateOperationalOrder = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.getDatabase();
     const ctx = await memberContext(db, context.user.id, "pos");
-    if (!canManage(ctx)) throw fail("Sem permissão para alterar pedidos.", 403);
+    if (!canOperate(ctx)) throw fail("Sem permissão para alterar pedidos.", 403);
     requireWorkspace(ctx);
     return withTransaction(async (tx) => {
       const order = await tx.entities.Order.get(data.id);
@@ -196,7 +196,16 @@ export const updateOperationalOrder = createServerFn({ method: "POST" })
       const transitions = { CONFIRMED: ["PREPARING", "CANCELLED"], PREPARING: ["READY", "CANCELLED"], READY: ["DELIVERED", "COMPLETED", "CANCELLED"], DELIVERED: ["COMPLETED"], PENDING: ["CONFIRMED", "CANCELLED"] };
       if (order.status !== data.status && !(transitions[order.status] || []).includes(data.status)) throw fail("Essa alteração de situação não é permitida.");
       if (data.status === "CANCELLED" && order.status !== "CANCELLED") {
-        if (Number(order.paid_cents || 0) > 0) throw fail("Pedidos pagos precisam de estorno antes do cancelamento.");
+        const payments = await tx.entities.Payment.filter({ order_id: order.id, status: "PAID" });
+        for (const payment of payments) {
+          if (payment.organization_id !== ctx.organizationId || payment.establishment_id !== ctx.establishmentId) continue;
+          await tx.entities.Payment.update(payment.id, { status: "REFUNDED", refunded_at: new Date().toISOString(), refund_reason: "Pedido cancelado" });
+          if (payment.cash_session_id) {
+            const session = await tx.entities.CashSession.get(payment.cash_session_id).catch(() => null);
+            if (session && session.organization_id === ctx.organizationId && session.establishment_id === ctx.establishmentId) await tx.entities.CashSession.update(session.id, { sales_cents: Math.max(0, Number(session.sales_cents || 0) - Number(payment.amount_cents || 0)), cash_sales_cents: Math.max(0, Number(session.cash_sales_cents || 0) - (payment.method === "cash" ? Number(payment.amount_cents || 0) : 0)) });
+          }
+        }
+        await tx.entities.Order.update(order.id, { payment_status: "REFUNDED", paid_cents: 0 });
         await restoreStock(tx, order.items || []);
       }
       return tx.entities.Order.update(order.id, { status: data.status });
@@ -367,7 +376,7 @@ export const registerPayment = createServerFn({ method: "POST" })
     const ctx = await memberContext(service, context.user.id, "pos");
     requireWorkspace(ctx);
     if (Boolean(data.orderId) === Boolean(data.tabId)) throw fail("Informe somente um pedido ou uma comanda.");
-    if (!["OWNER", "CLIENT_OWNER", "CLIENT_ADMIN", "MANAGER", "CASHIER"].includes(ctx.staffRole) && !ctx.isPlatformAdmin)
+    if (!canOperate(ctx))
       throw fail("Seu perfil não pode registrar pagamentos.", 403);
     // Gera chave de idempotencia no servidor quando nao for fornecida pelo cliente.
     const idempotencyKey = data.idempotencyKey || crypto.randomUUID();
@@ -560,8 +569,8 @@ export const changePlan = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const service = context.getDatabase();
     const ctx = await memberContext(service, context.user.id, "", { allowInactive: true });
-    if (!canManage(ctx) || !["CLIENT_OWNER", "CLIENT_ADMIN"].includes(ctx.staffRole))
-      throw fail("Apenas o proprietario pode alterar o plano.", 403);
+    if (ctx.staffRole !== "CLIENT_OWNER" && ctx.staffRole !== "CLIENT_ADMIN" && !ctx.isPlatformAdmin)
+      throw fail("Apenas o proprietário ou administrador da organização pode alterar o plano.", 403);
     if (!ctx.organizationId) throw fail("Conta sem organizacao vinculada.", 403);
     const plan = await service.entities.Plan.get(data.planId).catch(() => null);
     if (!plan || plan.status === "archived") throw fail("Plano comercial indisponivel.", 404);
