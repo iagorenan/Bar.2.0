@@ -7,7 +7,7 @@ import { mesaApi } from "@/lib/client";
 import { savePlatformPlan } from "@/lib/server/platform";
 import { useServerFn } from "@tanstack/react-start";
 import { brl, centsToInput, subscriptionLabel, toCents } from "@/lib/format";
-import { MODULE_CATALOG } from "@/lib/server/modules";
+import { MODULE_CATALOG } from "@/lib/server/module-catalog";
 import PageHeader from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

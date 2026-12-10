@@ -6,7 +6,7 @@ import { buildOrderLines, cleanLines, commitStock, orderCode, restoreStock, tabC
 import { slugify } from "@/lib/format";
 import { withTransaction } from "@/lib/db.server";
 import { requireTenantAccess, assertTenantLimit } from "@/lib/server/entitlements";
-import { getEffectivePermissions, hasPermission } from "@/lib/server/authorization";
+import { getEffectivePermissions, requirePermission } from "@/lib/server/authorization";
 import { registerSmartPosTerminal } from "@/lib/server/terminals";
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -34,17 +34,6 @@ async function memberContext(service, userId, moduleKey = "", { allowInactive = 
   };
 }
 
-const canManage = (ctx) =>
-  ctx.isPlatformAdmin || ctx.permissions.has("workspace.manage");
-const canOperate = (ctx) => canManage(ctx) || ctx.permissions.has("orders.create") || ctx.permissions.has("cash.payment");
-const requireOperation = async (service, ctx, permissions, fallback = false) => {
-  if (ctx.isPlatformAdmin) return;
-  const required = Array.isArray(permissions) ? permissions : [permissions];
-  const allowed = await Promise.all(required.map((permission) => hasPermission(service, ctx.me, permission)));
-  if (allowed.some(Boolean)) return;
-  if (fallback) return;
-  throw fail("Sem permissão para realizar esta operação.", 403);
-};
 const requireWorkspace = (ctx) => {
   if (!ctx.organizationId || !ctx.establishmentId) throw fail("Usuário sem estabelecimento ativo.", 403);
 };
@@ -58,7 +47,7 @@ export const createDiningTable = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const service = context.getDatabase();
     const ctx = await memberContext(service, context.user.id, "tables");
-    if (!canManage(ctx) && !["CASHIER", "WAITER"].includes(ctx.staffRole)) throw fail("Sem permissão para criar mesas.", 403);
+    await requirePermission(service, ctx.me, "tables.create");
     if (!ctx.organizationId || !ctx.establishmentId) throw fail("Seu usuário ainda não está vinculado a um estabelecimento.", 403);
     const table = await service.entities.DiningTable.create({
       organization_id: ctx.organizationId,
@@ -79,7 +68,7 @@ export const deleteDiningTable = createServerFn({ method: "POST" })
     const db = context.getDatabase();
     const ctx = await memberContext(db, context.user.id, "tables");
     requireWorkspace(ctx);
-    if (!canManage(ctx)) throw fail("Somente gerentes podem excluir mesas.", 403);
+    await requirePermission(db, ctx.me, "tables.delete");
     return withTransaction(async (tx) => {
       const table = await tx.entities.DiningTable.get(data.tableId);
       if (table.organization_id !== ctx.organizationId || table.establishment_id !== ctx.establishmentId) throw fail("Mesa de outro estabelecimento.", 403);
@@ -96,7 +85,7 @@ export const regenerateDiningTableQr = createServerFn({ method: "POST" })
     const db = context.getDatabase();
     const ctx = await memberContext(db, context.user.id, "tables");
     requireWorkspace(ctx);
-    if (!canManage(ctx)) throw fail("Somente gerentes podem renovar QR Codes.", 403);
+    await requirePermission(db, ctx.me, "tables.update");
     const table = await db.entities.DiningTable.get(data.tableId);
     if (table.organization_id !== ctx.organizationId || table.establishment_id !== ctx.establishmentId) throw fail("Mesa de outro estabelecimento.", 403);
     const updated = await db.entities.DiningTable.update(table.id, { qr_token: crypto.randomUUID().replace(/-/g, ""), qr_revoked: false });
@@ -157,7 +146,7 @@ export const inviteStaff = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const service = context.getDatabase();
     const ctx = await memberContext(service, context.user.id, "team");
-    if (!canManage(ctx)) throw fail("Você não tem permissão para convidar funcionários.", 403);
+    await requirePermission(service, ctx.me, "employees.create");
     if (!ctx.organizationId) throw fail("Provisione seu restaurante antes de convidar a equipe.");
 
     if (data.staffRole === "CLIENT_ADMIN" && !["CLIENT_OWNER", "CLIENT_ADMIN"].includes(ctx.staffRole))
@@ -188,7 +177,7 @@ export const updateOperationalOrder = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.getDatabase();
     const ctx = await memberContext(db, context.user.id, "pos");
-    if (!canOperate(ctx)) throw fail("Sem permissão para alterar pedidos.", 403);
+    await requirePermission(db, ctx.me, "orders.update");
     requireWorkspace(ctx);
     return withTransaction(async (tx) => {
       const order = await tx.entities.Order.get(data.id);
@@ -230,7 +219,7 @@ export const createStaffOrder = createServerFn({ method: "POST" })
     const service = context.getDatabase();
     const ctx = await memberContext(service, context.user.id, "pos");
     requireWorkspace(ctx);
-    if (!canOperate(ctx)) throw fail("Sem permissão para registrar pedidos.", 403);
+    await requirePermission(service, ctx.me, "orders.create");
     const establishment = await service.entities.Establishment.get(ctx.establishmentId).catch(() => null);
     if (!establishment || establishment.organization_id !== ctx.organizationId)
       throw fail("Estabelecimento não encontrado.", 403);
@@ -242,8 +231,9 @@ export const createStaffOrder = createServerFn({ method: "POST" })
     });
 
     const discount = Math.min(Number(data.discountCents || 0), subtotalCents);
-    if (discount > 0 && !canManage(ctx))
-      throw fail("Desconto exige autorização de gerente.", 403);
+    if (discount > 0) {
+      await requirePermission(service, ctx.me, "orders.discount");
+    }
 
     return withTransaction(async (tx) => {
     let tab = null;
@@ -312,7 +302,7 @@ export const requestSmartPosPayment = createServerFn({ method: "POST" })
     const service = context.getDatabase();
     const ctx = await memberContext(service, context.user.id, "smartpos");
     requireWorkspace(ctx);
-    if (!canOperate(ctx)) throw fail("Seu perfil não pode solicitar pagamentos.", 403);
+    await requirePermission(service, ctx.me, "cash.payment");
     if (Boolean(data.orderId) === Boolean(data.tabId)) throw fail("Informe somente um pedido ou uma comanda.");
     const establishment = await service.entities.Establishment.get(ctx.establishmentId);
     const organization = await service.entities.Organization.get(ctx.organizationId);
@@ -376,8 +366,7 @@ export const registerPayment = createServerFn({ method: "POST" })
     const ctx = await memberContext(service, context.user.id, "pos");
     requireWorkspace(ctx);
     if (Boolean(data.orderId) === Boolean(data.tabId)) throw fail("Informe somente um pedido ou uma comanda.");
-    if (!canOperate(ctx))
-      throw fail("Seu perfil não pode registrar pagamentos.", 403);
+    await requirePermission(service, ctx.me, "cash.payment");
     // Gera chave de idempotencia no servidor quando nao for fornecida pelo cliente.
     const idempotencyKey = data.idempotencyKey || crypto.randomUUID();
     return withTransaction(async (tx) => {
@@ -494,7 +483,7 @@ export const switchTable = createServerFn({ method: "POST" })
     const service = context.getDatabase();
     const ctx = await memberContext(service, context.user.id, "tables");
     requireWorkspace(ctx);
-    if (!canOperate(ctx)) throw fail("Sem permissão para alterar mesas.", 403);
+    await requirePermission(service, ctx.me, "tables.update");
     return withTransaction(async (tx) => {
     const table = await tx.entities.DiningTable.get(data.tableId);
     if (!table || table.organization_id !== ctx.organizationId || table.establishment_id !== ctx.establishmentId) throw fail("Mesa de outro estabelecimento.", 403);
@@ -515,7 +504,7 @@ export const openCashSession = createServerFn({ method: "POST" })
     const service = context.getDatabase();
     const ctx = await memberContext(service, context.user.id, "pos");
     requireWorkspace(ctx);
-    if (!canManage(ctx) && ctx.staffRole !== "CASHIER") throw fail("Sem permissão para abrir o caixa.", 403);
+    await requirePermission(service, ctx.me, "cash.open");
     return withTransaction(async (tx) => {
     await tx.entities.Establishment.get(ctx.establishmentId);
     const lockedSessions = await tx.entities.CashSession.filter({ organization_id: ctx.organizationId, establishment_id: ctx.establishmentId, status: "open" });
@@ -540,7 +529,7 @@ export const closeCashSession = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const service = context.getDatabase();
     const ctx = await memberContext(service, context.user.id, "pos");
-    if (!canManage(ctx) && ctx.staffRole !== "CASHIER") throw fail("Sem permissão para fechar o caixa.", 403);
+    await requirePermission(service, ctx.me, "cash.close");
     const session = await service.entities.CashSession.get(data.sessionId);
     if (session.organization_id !== ctx.organizationId || session.establishment_id !== ctx.establishmentId) throw fail("Caixa de outro estabelecimento.", 403);
     if (session.status === "closed") throw fail("Este caixa já está fechado.");
@@ -617,8 +606,7 @@ export const adjustStock = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const service = context.getDatabase();
     const ctx = await memberContext(service, context.user.id, "stock");
-    if (!canManage(ctx) && ctx.staffRole !== "CASHIER")
-      throw fail("Seu perfil não pode ajustar o estoque.", 403);
+    await requirePermission(service, ctx.me, "stock.adjust");
 
     return withTransaction(async (tx) => {
     const product = await tx.entities.Product.get(data.productId);

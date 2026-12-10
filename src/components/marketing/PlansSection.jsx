@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Sparkles } from "lucide-react";
 import { mesaApi } from "@/lib/client";
-import { MODULE_CATALOG } from "@/lib/server/modules";
+import { MODULE_CATALOG } from "@/lib/server/module-catalog";
 import { brl } from "@/lib/format";
 
 const fallbackPlans = [

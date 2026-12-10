@@ -182,8 +182,7 @@ if [[ "$healthy" -ne 1 ]]; then
     exit 1
 fi
 
-echo "Rodando migracoes..."
-(cd "$TARGET" && docker compose exec -T app node scripts/migrate.js)
+echo "Banco preservado. Migracoes automaticas desativadas."
 
 # --- Arquiva instalacao legada ---------------------------------------------
 if [[ -d "$OLD" ]]; then

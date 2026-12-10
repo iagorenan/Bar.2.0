@@ -7,9 +7,9 @@ import mysql from "mysql2/promise";
 const ENTITY_NAMES = new Set([
   "Organization", "User", "Plan", "Subscription", "SubscriptionInvoice", "PlatformAuditLog",
   "Establishment", "Category", "Product", "AddonGroup", "DiningTable", "Tab", "Order",
-  "Payment", "CashSession", "ServiceCall", "DeliveryIntegration", "IntegrationEvent", "IntegrationProductMapping", "SmartPosTerminal", "PlanAddon", "OrganizationModule", "Role", "UserPermission", "Customer", "Supplier", "SaaSVendor", "CommissionRule", "SaaSCommission", "EfiTransaction", "EfiWebhookEvent", "SaaSPayout", "EfiIntegrationConfig", "FiscalDocument", "SystemIncident",
+  "Payment", "CashSession", "ServiceCall", "DeliveryIntegration", "IntegrationEvent", "IntegrationProductMapping", "SmartPosTerminal", "PlanAddon", "OrganizationModule", "Role", "UserPermission", "Customer", "Supplier", "SaaSVendor", "CommissionRule", "SaaSCommission", "EfiTransaction", "EfiWebhookEvent", "SaaSPayout", "EfiIntegrationConfig", "FiscalDocument", "SystemIncident", "AuditLog",
 ]);
-const ESTABLISHMENT_ENTITIES = new Set(["Category", "Product", "AddonGroup", "DiningTable", "Tab", "Order", "Payment", "CashSession", "ServiceCall", "DeliveryIntegration", "IntegrationProductMapping", "IntegrationEvent", "SmartPosTerminal", "Role", "UserPermission", "Customer", "Supplier"]);
+const ESTABLISHMENT_ENTITIES = new Set(["Category", "Product", "AddonGroup", "DiningTable", "Tab", "Order", "Payment", "CashSession", "ServiceCall", "DeliveryIntegration", "IntegrationProductMapping", "IntegrationEvent", "SmartPosTerminal", "Role", "UserPermission", "Customer", "Supplier", "AuditLog"]);
 const ORGANIZATION_MANAGERS = new Set(["CLIENT_OWNER", "CLIENT_ADMIN", "MANAGER"]);
 
 let pool;

@@ -10,6 +10,7 @@ const cookie = (token, expires) => {
   return `mesaos_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Expires=${expires.toUTCString()}${secure ? "; Secure" : ""}`;
 };
 const client = () => createEntityClient();
+const stamp = (value = new Date()) => value.toISOString().slice(0, 23).replace("T", " ");
 
 
 async function readLimitedBody(request, maxBytes) {
@@ -96,6 +97,23 @@ async function handle({ request, params }) {
       if (!await consumeAuthAttempt(rateKey, 10, 15 * 60 * 1000, 15 * 60 * 1000)) return json({ error: "Muitas tentativas. Aguarde antes de tentar novamente." }, 429);
       const account = await findUserByEmail(email);
       if (!account || account.status && account.status !== "active" || !await verifyPassword(String(body.password || ""), account.password_hash)) return json({ error: "E-mail ou senha incorretos." }, 401);
+      
+      if (account.mfa_enabled && account.mfa_secret) {
+        await clearAuthAttempts(rateKey);
+        const mfaToken = crypto.randomBytes(16).toString("base64url");
+        const mfaHash = crypto.createHash("sha256").update(mfaToken).digest("hex");
+        const mfaExpiry = new Date(Date.now() + 5 * 60 * 1000);
+        await getPool().query("INSERT INTO mesa_mfa_pending (token_hash, user_id, expires_at) VALUES (?, ?, ?)", [mfaHash, account.id, stamp(mfaExpiry)]);
+        const secure = process.env.COOKIE_SECURE === "true" || (process.env.COOKIE_SECURE !== "false" && process.env.NODE_ENV === "production");
+        return json({ mfa_required: true, mfa_token: mfaToken }, 200, { "Set-Cookie": `mesaos_mfa_pending=${encodeURIComponent(mfaToken)}; Path=/; HttpOnly; SameSite=Lax; Expires=${mfaExpiry.toUTCString()}${secure ? "; Secure" : ""}` });
+      }
+      
+      if (account.must_change_password) {
+        await clearAuthAttempts(rateKey);
+        const session = await createSession(account.id);
+        return json({ user: stripPassword(account), must_change_password: true }, 200, { "Set-Cookie": cookie(session.token, session.expires) });
+      }
+      
       await clearAuthAttempts(rateKey);
       const session = await createSession(account.id);
       return json({ user: stripPassword(account) }, 200, { "Set-Cookie": cookie(session.token, session.expires) });
@@ -147,6 +165,34 @@ async function handle({ request, params }) {
         throw error;
       } finally { connection.release(); }
       return json({ ok: true });
+    }
+    if (action === "mfa-verify" && method === "POST") {
+      const mfaToken = request.headers.get("cookie")?.split(";").map((part) => part.trim()).find((part) => part.startsWith("mesaos_mfa_pending="))?.slice("mesaos_mfa_pending=".length);
+      if (!mfaToken) return json({ error: "Sessão MFA expirada ou inválida." }, 401);
+      const mfaHash = crypto.createHash("sha256").update(decodeURIComponent(mfaToken)).digest("hex");
+      const [rows] = await getPool().query("SELECT user_id FROM mesa_mfa_pending WHERE token_hash = ? AND expires_at > UTC_TIMESTAMP(3) LIMIT 1", [mfaHash]);
+      if (!rows.length) return json({ error: "Token MFA expirado ou inválido." }, 401);
+      const account = await findUserByEmail(rows[0].user_id);
+      if (!account || !account.mfa_enabled || !account.mfa_secret) return json({ error: "MFA não configurado para esta conta." }, 400);
+      const { code } = z.object({ code: z.string().length(6).regex(/^\d+$/) }).parse(body);
+      const speakeasy = await import("speakeasy");
+      const verified = speakeasy.totp.verify({ secret: account.mfa_secret, encoding: "base32", token: code, window: 1 });
+      if (!verified) {
+        if (account.mfa_backup_codes && account.mfa_backup_codes.includes(code)) {
+          const updatedCodes = account.mfa_backup_codes.filter((c) => c !== code);
+          await getPool().query("UPDATE mesa_records SET data = JSON_SET(data, '$.mfa_backup_codes', ?) WHERE id = ? AND entity_type = 'User'", [JSON.stringify(updatedCodes), account.id]);
+        } else {
+          return json({ error: "Código MFA inválido." }, 401);
+        }
+      }
+      await getPool().query("DELETE FROM mesa_mfa_pending WHERE token_hash = ?", [mfaHash]);
+      if (account.must_change_password) {
+        const session = await createSession(account.id);
+        return json({ user: stripPassword(account), must_change_password: true }, 200, { "Set-Cookie": cookie(session.token, session.expires) });
+      }
+      await clearAuthAttempts(authRateKey("login", account.email));
+      const session = await createSession(account.id);
+      return json({ user: stripPassword(account) }, 200, { "Set-Cookie": cookie(session.token, session.expires) });
     }
     return json({ error: "Ação de autenticação desconhecida." }, 404);
   } catch (error) {
