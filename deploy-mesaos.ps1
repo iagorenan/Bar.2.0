@@ -13,7 +13,7 @@ $ErrorActionPreference = "Stop"
 
 # --- Configuracao ------------------------------------------------------------
 $root         = Split-Path -Parent $MyInvocation.MyCommand.Path
-$target = "lotustelecom@192.168.1.234"
+$target = "lotustelecom@100.74.62.94"
 $remoteTarget = "/home/lotustelecom/mesaos"
 $stamp        = Get-Date -Format "yyyyMMdd-HHmmss"
 $sshKey       = Join-Path $env:USERPROFILE ".ssh\mesaos_deploy"

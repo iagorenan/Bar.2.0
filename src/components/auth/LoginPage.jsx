@@ -16,19 +16,22 @@ export function LoginPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function submit(e) {
-    e.preventDefault();
-    setError("");
-    setBusy(true);
-    try {
-      await loginWithMfa(email, password);
-      // A hard redirect: the app re-initializes with the new session.
+async function submit(e) {
+  e.preventDefault();
+  setError("");
+  setBusy(true);
+  try {
+    const result = await loginWithMfa(email, password);
+    if (result?.mfa_required) {
+      window.location.href = "/mfa";
+    } else {
       window.location.href = returnTo;
-    } catch (err) {
-      setError(err.message || "Invalid email or password");
-      setBusy(false);
     }
+  } catch (err) {
+    setError(err.message || "Invalid email or password");
+    setBusy(false);
   }
+}
 
   return (
     <AuthLayout icon={LogIn} title="Welcome back" subtitle="Log in to your account">
