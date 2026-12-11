@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { createEntityClient, createSession, findUserByEmail, findUserFromRequest, getPool, hashPassword, stripPassword, verifyPassword } from "@/lib/db.server";
+import { createEntityClient, createSession, findUserByEmail, findUserById, findUserFromRequest, getPool, hashPassword, stripPassword, verifyPassword } from "@/lib/db.server";
 import { sendResendEmail, sendWelcomeEmail } from "@/lib/server/resend";
 
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers });
@@ -11,6 +11,28 @@ const cookie = (token, expires) => {
 };
 const client = () => createEntityClient();
 const stamp = (value = new Date()) => value.toISOString().slice(0, 23).replace("T", " ");
+const base32Decode = (value) => {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const cleaned = String(value || "").toUpperCase().replace(/=+$/g, "").replace(/[^A-Z2-7]/g, "");
+  let bits = "";
+  for (const char of cleaned) bits += alphabet.indexOf(char).toString(2).padStart(5, "0");
+  const bytes = [];
+  for (let index = 0; index + 8 <= bits.length; index += 8) bytes.push(Number.parseInt(bits.slice(index, index + 8), 2));
+  return Buffer.from(bytes);
+};
+const verifyTotp = (secret, token, window = 1) => {
+  const key = base32Decode(secret);
+  const counter = Math.floor(Date.now() / 30000);
+  for (let offset = -window; offset <= window; offset += 1) {
+    const buffer = Buffer.alloc(8);
+    buffer.writeBigUInt64BE(BigInt(counter + offset));
+    const digest = crypto.createHmac("sha1", key).update(buffer).digest();
+    const start = digest[digest.length - 1] & 0xf;
+    const code = (digest.readUInt32BE(start) & 0x7fffffff) % 1000000;
+    if (code.toString().padStart(6, "0") === token) return true;
+  }
+  return false;
+};
 
 
 async function readLimitedBody(request, maxBytes) {
@@ -172,11 +194,10 @@ async function handle({ request, params }) {
       const mfaHash = crypto.createHash("sha256").update(decodeURIComponent(mfaToken)).digest("hex");
       const [rows] = await getPool().query("SELECT user_id FROM mesa_mfa_pending WHERE token_hash = ? AND expires_at > UTC_TIMESTAMP(3) LIMIT 1", [mfaHash]);
       if (!rows.length) return json({ error: "Token MFA expirado ou inválido." }, 401);
-      const account = await findUserByEmail(rows[0].user_id);
+      const account = await findUserById(rows[0].user_id);
       if (!account || !account.mfa_enabled || !account.mfa_secret) return json({ error: "MFA não configurado para esta conta." }, 400);
       const { code } = z.object({ code: z.string().length(6).regex(/^\d+$/) }).parse(body);
-      const speakeasy = await import("speakeasy");
-      const verified = speakeasy.totp.verify({ secret: account.mfa_secret, encoding: "base32", token: code, window: 1 });
+      const verified = verifyTotp(account.mfa_secret, code);
       if (!verified) {
         if (account.mfa_backup_codes && account.mfa_backup_codes.includes(code)) {
           const updatedCodes = account.mfa_backup_codes.filter((c) => c !== code);

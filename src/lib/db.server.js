@@ -232,6 +232,14 @@ export async function findUserByEmail(email) {
   return { ...value, id: rows[0].id };
 }
 
+export async function findUserById(id) {
+  await ensureSchema();
+  const [rows] = await getPool().query("SELECT id, data FROM mesa_records WHERE entity_type = 'User' AND id = ? LIMIT 1", [id]);
+  if (!rows.length) return null;
+  const value = typeof rows[0].data === "string" ? JSON.parse(rows[0].data) : rows[0].data;
+  return { ...value, id: rows[0].id };
+}
+
 export async function verifyPassword(password, stored) {
   const [salt, hash] = String(stored || "").split(":");
   if (!salt || !hash) return false;

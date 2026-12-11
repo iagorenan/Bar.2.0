@@ -40,6 +40,11 @@ export const mesaApi = {
     async me() { return request("/api/auth/me"); },
     async loginWithEmailPassword(email, password) {
       const result = await request("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+      if (!result?.mfa_required) window.localStorage.setItem(SESSION_MARKER, "1");
+      return result;
+    },
+    async verifyMfa(code) {
+      const result = await request("/api/auth/mfa-verify", { method: "POST", body: JSON.stringify({ code }) });
       window.localStorage.setItem(SESSION_MARKER, "1");
       return result;
     },
