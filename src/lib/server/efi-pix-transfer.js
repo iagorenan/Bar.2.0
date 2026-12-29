@@ -4,15 +4,19 @@ import path from "node:path";
 
 const API_URLS = { sandbox: "https://pix-h.api.efipay.com.br", production: "https://pix.api.efipay.com.br" };
 const fail = (message, status = 502) => Object.assign(new Error(message), { status });
-const certificatePath = () => path.resolve(process.cwd(), process.env.EFI_PIX_CERT_PATH || "producao-957379-mesasos.p12");
+const certificatePath = () => process.env.EFI_PIX_CERT_PATH ? path.resolve(process.env.EFI_PIX_CERT_PATH) : null;
 
 export async function loadEfiPixCertificate() {
-  try { return await readFile(certificatePath()); }
+  const configuredPath = certificatePath();
+  if (!configuredPath) throw Object.assign(new Error("Configure EFI_PIX_CERT_PATH com o caminho do certificado Pix."), { status: 503 });
+  try { return await readFile(configuredPath); }
   catch { throw fail("Certificado Pix não encontrado no servidor. Configure EFI_PIX_CERT_PATH.", 503); }
 }
 
 export async function hasEfiPixCertificate() {
-  try { await access(certificatePath()); return true; } catch { return false; }
+  const configuredPath = certificatePath();
+  if (!configuredPath) return false;
+  try { await access(configuredPath); return true; } catch { return false; }
 }
 
 function requestJson(url, options, body, certificate, certificatePassword) {

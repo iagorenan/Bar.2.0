@@ -1,11 +1,18 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { hashPassword, verifyPassword } from "../src/lib/db.server.js";
+import { hashPassword, isSessionUserActive, verifyPassword } from "../src/lib/db.server.js";
 
 describe("hashPassword / verifyPassword", () => {
   let stored;
 
   beforeAll(async () => {
     stored = await hashPassword("senha-super-segura-123");
+  });
+
+  it("accepts only active accounts for existing sessions", () => {
+    expect(isSessionUserActive({ status: "active" })).toBe(true);
+    expect(isSessionUserActive({ status: "ACTIVE" })).toBe(true);
+    expect(isSessionUserActive({ status: "inactive" })).toBe(false);
+    expect(isSessionUserActive({ status: "blocked" })).toBe(false);
   });
 
   it("gera salt:hash no formato correto", () => {

@@ -1,15 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
-import { ifoodIsConfigured, ifoodRequest, listIfoodMerchants } from "@/lib/server/ifood-api.server";
-import { decryptIfoodCredential, encryptIfoodCredential, getIfoodCredentials, ifoodCredentialStorageReady } from "@/lib/server/ifood-credentials";
+import { ifoodRequest, listIfoodMerchants } from "@/lib/server/ifood-api.server";
+import { encryptIfoodCredential, getIfoodCredentials, ifoodCredentialStorageReady } from "@/lib/server/ifood-credentials";
 import { importIfoodPlacedOrders, persistIfoodEvents } from "@/lib/server/ifood-events.server";
 import { requireOrganizationModule } from "@/lib/server/modules";
+import { authorize } from "@/lib/server/authorization";
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
-const canManage = (ctx) => ctx.isPlatformAdmin || ["CLIENT_OWNER", "CLIENT_ADMIN", "MANAGER"].includes(ctx.staffRole);
-
-async function contextFor(context) {
+async function contextFor(context, permission = "settings.integrations.update") {
   const db = context.getDatabase();
   const user = await db.entities.User.get(context.user.id);
   if (!user) throw fail("Usuário não encontrado.", 403);
@@ -21,7 +20,7 @@ async function contextFor(context) {
     staffRole: user.staff_role || "",
   };
   if (!ctx.organizationId || !ctx.establishmentId) throw fail("Sua conta não está vinculada a um estabelecimento.", 403);
-  if (!canManage(ctx)) throw fail("Somente gerentes podem configurar a integração iFood.", 403);
+  if (!ctx.isPlatformAdmin) await authorize(db, user, permission);
   return { db, ctx };
 }
 
@@ -51,20 +50,19 @@ const credentialsFromInput = (data) => {
   return { clientId, clientSecret };
 };
 
-const requestFor = (integration, path, options) => ifoodRequest(path, options,
-  integration?.client_id_ciphertext && integration?.client_secret_ciphertext ? getIfoodCredentials(integration) : undefined);
+const requestFor = (integration, path, options) => ifoodRequest(path, options, getIfoodCredentials(integration));
 
 export const getIfoodIntegration = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
     await requireOrganizationModule(context, "integration:ifood");
-    const { db, ctx } = await contextFor(context);
+    const { db, ctx } = await contextFor(context, "settings.view");
     const [integration, events] = await Promise.all([
       findIntegration(db, ctx),
       db.entities.IntegrationEvent.filter({ organization_id: ctx.organizationId, establishment_id: ctx.establishmentId, provider_key: "ifood" }, { sort: "-created_date", limit: 12 }),
     ]);
     return {
-      credentialsConfigured: Boolean(integration?.client_id_ciphertext && integration?.client_secret_ciphertext) || ifoodIsConfigured(),
+      credentialsConfigured: Boolean(integration?.client_id_ciphertext && integration?.client_secret_ciphertext),
       credentialStorageReady: ifoodCredentialStorageReady(),
       webhookPath: "/api/integrations/ifood",
       integration: safeIntegration(integration),
@@ -176,23 +174,23 @@ export const syncIfoodEvents = createServerFn({ method: "POST" })
     return { received: persisted.length, importedOrders, events: persisted };
   });
 
-async function ifoodContext(context) {
+async function ifoodContext(context, permission = "settings.integrations.update") {
   await requireOrganizationModule(context, "integration:ifood");
-  const { db, ctx } = await contextFor(context);
+  const { db, ctx } = await contextFor(context, permission);
   const integration = await findIntegration(db, ctx);
   if (!integration?.external_account_ref || integration.status !== "configured") throw fail("Vincule uma loja iFood antes de usar este recurso.", 409);
   return { db, ctx, integration };
 }
 
 export const getIfoodReviewSummary = createServerFn({ method: "POST" }).middleware([requireUser]).handler(async ({ context }) => {
-  const { integration } = await ifoodContext(context);
+  const { integration } = await ifoodContext(context, "settings.view");
   return requestFor(integration, `/review/v2.0/merchants/${encodeURIComponent(integration.external_account_ref)}/summary`);
 });
 
 export const getIfoodReviews = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(z.object({ page: z.number().int().min(1).max(10000).default(1), pageSize: z.number().int().min(1).max(50).default(10), status: z.enum(["CREATED", "NOT_REPLIED", "REPLIED", "PUBLISHED"]).optional() }))
   .handler(async ({ data, context }) => {
-    const { integration } = await ifoodContext(context);
+    const { integration } = await ifoodContext(context, "settings.view");
     const query = new URLSearchParams({ page: String(data.page), pageSize: String(data.pageSize), addCount: "true" });
     if (data.status) query.set("status", data.status);
     return requestFor(integration, `/review/v2.0/merchants/${encodeURIComponent(integration.external_account_ref)}/reviews?${query}`);
@@ -201,7 +199,7 @@ export const getIfoodReviews = createServerFn({ method: "POST" }).middleware([re
 export const getIfoodReview = createServerFn({ method: "POST" }).middleware([requireUser])
   .validator(z.object({ reviewId: z.string().trim().min(1).max(160) }))
   .handler(async ({ data, context }) => {
-    const { integration } = await ifoodContext(context);
+    const { integration } = await ifoodContext(context, "settings.view");
     return requestFor(integration, `/review/v2.0/merchants/${encodeURIComponent(integration.external_account_ref)}/reviews/${encodeURIComponent(data.reviewId)}`);
   });
 

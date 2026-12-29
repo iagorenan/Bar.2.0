@@ -113,9 +113,11 @@ export const PERMISSIONS = Object.freeze({
 });
 
 export const PERMISSION_KEYS = Object.freeze(new Set(Object.values(PERMISSIONS)));
+export const SAAS_PERMISSIONS = Object.freeze(Object.values(PERMISSIONS).filter((permission) => permission.startsWith("saas.")));
+export const TENANT_PERMISSIONS = Object.freeze(Object.values(PERMISSIONS).filter((permission) => !permission.startsWith("saas.")));
 
 export const ROLE_PERMISSIONS = Object.freeze({
-  CLIENT_OWNER: Object.values(PERMISSIONS),
+  CLIENT_OWNER: TENANT_PERMISSIONS,
   CLIENT_ADMIN: [
     "customers.view", "customers.create", "customers.update", "customers.history.view", "suppliers.view", "suppliers.manage",
     "dashboard.view", "dashboard.sales.view", "dashboard.orders.view", "dashboard.financial.view",

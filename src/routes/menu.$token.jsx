@@ -5,6 +5,7 @@ import { Bell, ReceiptText, Copy, QrCode } from "lucide-react";
 import { toast } from "sonner";
 import { getMenuSession, createTableOrder, requestService, requestTablePayment } from "@/lib/server/channels";
 import { brl } from "@/lib/format";
+import { appendPrintText, createPrintDocument, printWhenReady } from "@/lib/print-document";
 import { isGooglePhotosShareUrl } from "@/lib/image-url";
 import PublicMenu from "@/components/public/PublicMenu";
 import ProductOptionsDialog from "@/components/pos/ProductOptionsDialog";
@@ -80,9 +81,22 @@ function TableMenuPage() {
       toast.error("Pedido enviado, mas a impressão foi bloqueada. Permita pop-ups para imprimir automaticamente.");
       return;
     }
-    const addons = (options.addons || []).map((addon) => addon.name).join(", ");
-    printWindow.document.write(`<!doctype html><html><head><title>Produção ${order.code}</title><style>body{font-family:Arial,sans-serif;width:280px;margin:16px;color:#111}h1{font-size:20px;margin:0 0 8px}p{margin:6px 0;font-size:13px}.item{border-top:1px solid #111;border-bottom:1px solid #111;padding:12px 0;margin:12px 0}.qty{font-size:24px;font-weight:700}.name{font-size:18px;font-weight:700}.meta{font-size:12px;color:#444}</style></head><body><h1>${establishment.name}</h1><p>Pedido ${order.code} · Mesa ${table.label}</p><p>${new Date().toLocaleString("pt-BR")}</p><div class="item"><div class="qty">${options.quantity}x <span class="name">${product.name}</span></div>${addons ? `<p>Adicionais: ${addons}</p>` : ""}${options.notes ? `<p>Obs.: ${options.notes}</p>` : ""}<p class="meta">Setor: ${product.production_sector || "kitchen"}</p></div><script>window.onload=()=>{window.print();window.onafterprint=()=>window.close()}</script></body></html>`);
-    printWindow.document.close();
+    printWhenReady(printWindow, { closeAfterPrint: true });
+    const doc = createPrintDocument(printWindow, {
+      title: `Produção ${order.code}`,
+      styles: "body{font-family:Arial,sans-serif;width:280px;margin:16px;color:#111}h1{font-size:20px;margin:0 0 8px}p{margin:6px 0;font-size:13px}.item{border-top:1px solid #111;border-bottom:1px solid #111;padding:12px 0;margin:12px 0}.qty{font-size:24px;font-weight:700}.name{font-size:18px;font-weight:700}.meta{font-size:12px;color:#444}",
+    });
+    appendPrintText(doc, doc.body, "h1", establishment.name || "MesaOS");
+    appendPrintText(doc, doc.body, "p", `Pedido ${order.code} · Mesa ${table.label}`);
+    appendPrintText(doc, doc.body, "p", new Date().toLocaleString("pt-BR"));
+    const item = doc.createElement("div");
+    item.className = "item";
+    doc.body.append(item);
+    const quantity = appendPrintText(doc, item, "div", `${options.quantity}x `, "qty");
+    appendPrintText(doc, quantity, "span", product.name, "name");
+    if (options.addons?.length) appendPrintText(doc, item, "p", `Adicionais: ${options.addons.map((addon) => addon.name).join(", ")}`);
+    if (options.notes) appendPrintText(doc, item, "p", `Obs.: ${options.notes}`);
+    appendPrintText(doc, item, "p", `Setor: ${product.production_sector || "kitchen"}`, "meta");
   };
 
   const submitProduct = async (product, options) => {

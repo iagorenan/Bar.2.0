@@ -1,4 +1,4 @@
-import { brl, formatTime, sectorLabel } from "@/lib/format";
+import { appendPrintText, createPrintDocument, printWhenReady } from "@/lib/print-document";
 
 const sectorNames = {
   kitchen: "COZINHA",
@@ -7,36 +7,7 @@ const sectorNames = {
   other: "OUTROS",
 };
 
-export function printKitchenTicket({ order, lines, establishment, establishmentName }) {
-  const printWindow = window.open("", "_blank", "width=420,height=600");
-  if (!printWindow) return false;
-
-  const items = (lines || [])
-    .filter((line) => {
-      const sector = line.production_sector || line.sector || "kitchen";
-      return sector;
-    })
-    .map((line) => {
-      const sector = line.production_sector || line.sector || "kitchen";
-      const addons = line.addons?.length
-        ? line.addons.map((a) => `+ ${a.name}`).join(", ")
-        : "";
-      return `<tr>
-        <td class="qty">${line.quantity}x</td>
-        <td class="name">${line.name}${addons ? `<br><span class="addon">${addons}</span>` : ""}</td>
-        <td class="sector">${sectorNames[sector] || sector.toUpperCase()}</td>
-        <td class="notes">${line.notes || ""}</td>
-      </tr>`;
-    })
-    .join("");
-
-  const now = new Date();
-  const dateStr = now.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" });
-  const timeStr = now.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
-
-  printWindow.document.write(`<!doctype html>
-<html><head><meta charset="utf-8"><title>Ticket ${order.code}</title>
-<style>
+const ticketStyles = `
   @media print {
     body { margin: 0; padding: 8px; }
     .no-print { display: none !important; }
@@ -52,26 +23,53 @@ export function printKitchenTicket({ order, lines, establishment, establishmentN
   td { padding: 3px 0; vertical-align: top; }
   .qty { width: 35px; text-align: center; font-weight: 700; }
   .name { font-weight: 500; }
-  .addon { font-size: 10px; color: #555; margin-left: 4px; }
+  .addon { display: block; font-size: 10px; color: #555; margin-left: 4px; }
   .sector { width: 70px; text-align: center; font-size: 10px; text-transform: uppercase; }
   .notes { font-size: 10px; color: #555; }
   .footer { margin-top: 8px; text-align: center; font-size: 10px; color: #666; }
   .status { margin-top: 12px; padding: 8px; border: 2px dashed #999; text-align: center; font-size: 11px; }
-</style></head><body>
-  <h1>${establishmentName || establishment?.name || "MesaOS"}</h1>
-  <p class="meta">${dateStr} ${timeStr} · ${order.channel || "POS"}</p>
-  <div class="code">${order.code}</div>
-  <hr>
-  <table>
-    <thead><tr><th class="qty">Qtd</th><th>Item</th><th class="sector">Setor</th><th>Obs</th></tr></thead>
-    <tbody>${items}</tbody>
-  </table>
-  <hr>
-  <p class="footer">Pedido: ${order.table_label ? `Mesa ${order.table_label}` : order.customer_name || "Balcão"}</p>
-  <div class="status">☐ INICIADO &nbsp; ☐ PRONTO &nbsp; ☐ ENTREGUE</div>
-  <script>window.onload = () => { window.print(); };</script>
-</body></html>`);
-  printWindow.document.close();
+`;
+
+export function printKitchenTicket({ order, lines, establishment, establishmentName }) {
+  const printWindow = window.open("", "_blank", "width=420,height=600");
+  if (!printWindow) return false;
+
+  printWhenReady(printWindow);
+  const doc = createPrintDocument(printWindow, { title: `Ticket ${order.code}`, styles: ticketStyles });
+  appendPrintText(doc, doc.body, "h1", establishmentName || establishment?.name || "MesaOS");
+
+  const now = new Date();
+  const dateStr = now.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" });
+  const timeStr = now.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+  appendPrintText(doc, doc.body, "p", `${dateStr} ${timeStr} · ${order.channel || "POS"}`, "meta");
+  appendPrintText(doc, doc.body, "div", order.code, "code");
+  doc.body.append(doc.createElement("hr"));
+
+  const table = doc.createElement("table");
+  const head = doc.createElement("thead");
+  const headerRow = doc.createElement("tr");
+  [["Qtd", "qty"], ["Item", ""], ["Setor", "sector"], ["Obs", ""]]
+    .forEach(([label, className]) => appendPrintText(doc, headerRow, "th", label, className));
+  head.append(headerRow);
+
+  const body = doc.createElement("tbody");
+  for (const line of (lines || []).filter((item) => item.production_sector || item.sector || "kitchen")) {
+    const sector = line.production_sector || line.sector || "kitchen";
+    const row = doc.createElement("tr");
+    appendPrintText(doc, row, "td", `${line.quantity}x`, "qty");
+    const name = doc.createElement("td");
+    name.className = "name";
+    appendPrintText(doc, name, "span", line.name);
+    for (const addon of line.addons || []) appendPrintText(doc, name, "span", `+ ${addon.name}`, "addon");
+    row.append(name);
+    appendPrintText(doc, row, "td", sectorNames[sector] || String(sector).toUpperCase(), "sector");
+    appendPrintText(doc, row, "td", line.notes || "", "notes");
+    body.append(row);
+  }
+  table.append(head, body);
+  doc.body.append(table, doc.createElement("hr"));
+  appendPrintText(doc, doc.body, "p", `Pedido: ${order.table_label ? `Mesa ${order.table_label}` : order.customer_name || "Balcão"}`, "footer");
+  appendPrintText(doc, doc.body, "div", "☐ INICIADO   ☐ PRONTO   ☐ ENTREGUE", "status");
   return true;
 }
 

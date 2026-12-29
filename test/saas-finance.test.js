@@ -9,7 +9,7 @@ import { markSaaSWebhookProcessed, resolveEfiChargeStatus } from "../src/lib/ser
   });
 
   it("aceita somente ambientes suportados quando configurado", () => {
-    const client = createEfiClient({ environment: "sandbox", clientId: "test-id", clientSecret: "test-secret" });
+    const client = createEfiClient({ environment: "sandbox", clientId: "test-id", clientSecret: "test-secret", certificate: Buffer.from("fake-test-certificate"), certificatePassword: "test-only" });
     expect(client).toHaveProperty("authenticate");
     expect(client).toHaveProperty("createCharge");
     expect(client).toHaveProperty("getCharge");

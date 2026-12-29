@@ -356,10 +356,11 @@ export const updateOperationalOrder = createServerFn({ method: "POST" })
       const integration = integrations[0] || (await db.entities.DeliveryIntegration.filter({ organization_id: ctx.organizationId, establishment_id: ctx.establishmentId, provider_key: "ifood", status: "configured" }, { limit: 1 }))[0];
       if (!integration) throw fail("A integração iFood deste estabelecimento não está conectada.", 409);
       const base = `/order/v1.0/orders/${encodeURIComponent(current.external_order_id)}`;
-      if (data.status === "CONFIRMED" && current.status === "PENDING") await ifoodRequest(`${base}/confirm`, { method: "POST" }, integration.client_id_ciphertext ? getIfoodCredentials(integration) : undefined);
-      if (data.status === "PREPARING" && current.status === "CONFIRMED") await ifoodRequest(`${base}/startPreparation`, { method: "POST" }, integration.client_id_ciphertext ? getIfoodCredentials(integration) : undefined);
-      if (data.status === "READY" && current.status === "PREPARING") await ifoodRequest(`${base}/readyToPickup`, { method: "POST" }, integration.client_id_ciphertext ? getIfoodCredentials(integration) : undefined);
-      if (data.status === "DELIVERED" && current.status === "READY" && /MERCHANT|STORE|RESTAURANT|OWN/i.test(current.external_delivery_by || "")) await ifoodRequest(`${base}/dispatch`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ deliveredBy: "MERCHANT" }) }, integration.client_id_ciphertext ? getIfoodCredentials(integration) : undefined);
+      const credentials = getIfoodCredentials(integration);
+      if (data.status === "CONFIRMED" && current.status === "PENDING") await ifoodRequest(`${base}/confirm`, { method: "POST" }, credentials);
+      if (data.status === "PREPARING" && current.status === "CONFIRMED") await ifoodRequest(`${base}/startPreparation`, { method: "POST" }, credentials);
+      if (data.status === "READY" && current.status === "PREPARING") await ifoodRequest(`${base}/readyToPickup`, { method: "POST" }, credentials);
+      if (data.status === "DELIVERED" && current.status === "READY" && /MERCHANT|STORE|RESTAURANT|OWN/i.test(current.external_delivery_by || "")) await ifoodRequest(`${base}/dispatch`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ deliveredBy: "MERCHANT" }) }, credentials);
       if (["DELIVERED", "COMPLETED"].includes(data.status) && !/MERCHANT|STORE|RESTAURANT|OWN/i.test(current.external_delivery_by || "")) throw fail("A conclusão deste pedido é confirmada pelos eventos do iFood.", 409);
     }
     return withTransaction(async (tx) => {

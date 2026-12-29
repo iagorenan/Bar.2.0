@@ -5,7 +5,7 @@ const API = "https://merchant-api.ifood.com.br";
 const tokenCache = new Map();
 const credentialsFor = (credentials) => credentials?.clientId && credentials?.clientSecret
   ? { clientId: String(credentials.clientId), clientSecret: String(credentials.clientSecret) }
-  : { clientId: process.env.IFOOD_CLIENT_ID || "", clientSecret: process.env.IFOOD_CLIENT_SECRET || "" };
+  : { clientId: "", clientSecret: "" };
 const cacheKeyFor = (credentials) => crypto.createHash("sha256").update(`${credentials.clientId}\0${credentials.clientSecret}`).digest("hex");
 
 export const ifoodIsConfigured = (credentials) => {
@@ -68,7 +68,7 @@ export async function listIfoodMerchants(credentials) {
   })).filter((merchant) => merchant.id);
 }
 
-export function verifyIfoodSignature(rawBody, signature, clientSecret = process.env.IFOOD_CLIENT_SECRET) {
+export function verifyIfoodSignature(rawBody, signature, clientSecret) {
   if (!clientSecret || !signature || !/^[a-f0-9]{64}$/i.test(signature)) return false;
   const expected = createHmac("sha256", clientSecret).update(rawBody).digest();
   const received = Buffer.from(signature, "hex");

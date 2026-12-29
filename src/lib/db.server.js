@@ -17,11 +17,14 @@ let schemaReady;
 
 export function getPool() {
   if (!pool) {
+    if (!process.env.MYSQL_URL && !process.env.MYSQL_PASSWORD) {
+      throw new Error("MYSQL_PASSWORD (ou MYSQL_URL) precisa estar configurado para iniciar o banco de dados.");
+    }
     pool = mysql.createPool(process.env.MYSQL_URL || {
       host: process.env.MYSQL_HOST || "127.0.0.1",
       port: Number(process.env.MYSQL_PORT || 3306),
       user: process.env.MYSQL_USER || "mesaos",
-      password: process.env.MYSQL_PASSWORD ?? "mesaos",
+      password: process.env.MYSQL_PASSWORD,
       database: process.env.MYSQL_DATABASE || "mesaos",
       waitForConnections: true,
       connectionLimit: 10,
@@ -215,7 +218,12 @@ export async function findUserFromRequest(request) {
   const [rows] = await getPool().query("SELECT r.data FROM mesa_sessions s JOIN mesa_records r ON r.id = s.user_id AND r.entity_type = 'User' WHERE s.token_hash = ? AND s.expires_at > UTC_TIMESTAMP(3) LIMIT 1", [hash]);
   if (!rows.length) return null;
   const data = typeof rows[0].data === "string" ? JSON.parse(rows[0].data) : rows[0].data;
+  if (!isSessionUserActive(data)) return null;
   return stripPassword(data);
+}
+
+export function isSessionUserActive(user) {
+  return Boolean(user && (!user.status || ["active", "ACTIVE"].includes(user.status)));
 }
 
 export async function createSession(userId) {

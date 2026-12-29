@@ -22,6 +22,14 @@ describe("authorization centralizado", () => {
     expect(await hasPermission(dbFor(user), user, "cash.close", { checkPlan: false })).toBe(false);
   });
 
+  it("não entrega permissões globais SaaS ao dono de estabelecimento", async () => {
+    const user = { id: "u1", organization_id: "o1", establishment_id: "e1", staff_role: "CLIENT_OWNER", status: "active" };
+    const result = await getEffectivePermissions(dbFor(user), user, { checkPlan: false });
+    expect(result.permissions.has("settings.integrations.update")).toBe(true);
+    expect(result.permissions.has("saas.finance.manage")).toBe(false);
+    expect(result.permissions.has("saas.payouts.manage")).toBe(false);
+  });
+
   it("aplica ALLOW e DENY individual com DENY prevalecendo", async () => {
     const user = { id: "u1", organization_id: "o1", establishment_id: "e1", staff_role: "WAITER", status: "active" };
     const db = dbFor(user, null, [

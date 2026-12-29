@@ -1,11 +1,10 @@
 import crypto from "node:crypto";
 import { createEfiClient } from "./efi-client.js";
 import { loadEfiPixCertificate } from "./efi-pix-transfer.js";
+import { getEfiCredentials } from "./efi-credentials.js";
 import { getPool, withTransaction } from "../db.server.js";
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
-
-const efiEnvironment = () => process.env.EFI_ENVIRONMENT || "sandbox";
 
 export const resolveEfiChargeStatus = (providerStatus, currentStatus = "pending") => {
   if (providerStatus === "CONCLUIDA") return "paid";
@@ -21,7 +20,9 @@ export async function createSaaSInvoice({ organizationId, subscriptionId, planId
   if (existing[0]) return existing[0];
   const organization = await service.entities.Organization.get(organizationId);
   if (!organization) throw fail("Organização não encontrada.", 404);
-  const client = createEfiClient({ environment: efiEnvironment(), clientId: process.env.EFI_CLIENT_ID, clientSecret: process.env.EFI_CLIENT_SECRET, certificate: await loadEfiPixCertificate(), certificatePassword: process.env.EFI_PIX_CERT_PASSWORD });
+  const credentials = await getEfiCredentials(service);
+  if (!process.env.EFI_PIX_KEY) throw fail("Configure EFI_PIX_KEY com a chave Pix recebedora do MesaOS.", 503);
+  const client = createEfiClient({ ...credentials, certificate: await loadEfiPixCertificate(), certificatePassword: process.env.EFI_PIX_CERT_PASSWORD });
   const charge = await client.createCharge({ txid, amountCents, description, customer: { pixKey: process.env.EFI_PIX_KEY } });
   const transaction = {
     id: crypto.randomUUID(),
@@ -46,7 +47,8 @@ export async function getSaaSInvoiceStatus(transactionId) {
   const transaction = await service.entities.EfiTransaction.get(transactionId);
   if (!transaction) throw fail("Transação não encontrada.", 404);
   if (!transaction.external_id) return transaction;
-  const client = createEfiClient({ environment: efiEnvironment(), clientId: process.env.EFI_CLIENT_ID, clientSecret: process.env.EFI_CLIENT_SECRET, certificate: await loadEfiPixCertificate(), certificatePassword: process.env.EFI_PIX_CERT_PASSWORD });
+  const credentials = await getEfiCredentials(service);
+  const client = createEfiClient({ ...credentials, certificate: await loadEfiPixCertificate(), certificatePassword: process.env.EFI_PIX_CERT_PASSWORD });
   const charge = await client.getCharge(transaction.external_id);
   const status = resolveEfiChargeStatus(charge.status, transaction.status);
   if (status !== transaction.status) await service.entities.EfiTransaction.update(transaction.id, { status, provider_status: charge.status, last_provider_payload: charge, confirmed_at: status === "paid" ? new Date().toISOString() : null });

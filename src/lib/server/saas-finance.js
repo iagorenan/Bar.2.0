@@ -18,7 +18,7 @@ export const getEfiIntegrationStatus = createServerFn({ method: "POST" }).valida
   const { db } = await requireSaasAdmin(context);
   const configs = await db.entities.EfiIntegrationConfig.filter({ scope: "saas" }, { limit: 1 });
   const config = configs[0];
-  return { enabled: Boolean(config?.enabled), environment: config?.environment || "sandbox", configured: Boolean(String(config?.client_id_ciphertext || "").startsWith("v1:") && String(config?.client_secret_ciphertext || "").startsWith("v1:")), certificateConfigured: await hasEfiPixCertificate(), payerKeyConfigured: Boolean(process.env.EFI_PIX_PAYER_KEY), last_test_at: config?.last_test_at || null };
+  return { enabled: Boolean(config?.enabled), environment: config?.environment || "sandbox", configured: Boolean(String(config?.client_id_ciphertext || "").startsWith("v1:") && String(config?.client_secret_ciphertext || "").startsWith("v1:")), certificateConfigured: await hasEfiPixCertificate(), payerKeyConfigured: Boolean(process.env.EFI_PIX_PAYER_KEY), receiverKeyConfigured: Boolean(process.env.EFI_PIX_KEY), last_test_at: config?.last_test_at || null };
 });
 
 export const saveEfiIntegrationConfig = createServerFn({ method: "POST" }).validator(z.object({ environment: z.enum(["sandbox", "production"]), clientId: z.string().min(1).max(240), clientSecret: z.string().min(1).max(240), enabled: z.boolean() })).middleware([requireUser]).handler(async ({ data, context }) => {

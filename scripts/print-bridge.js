@@ -1,6 +1,8 @@
 import "dotenv/config";
 import http from "node:http";
 import net from "node:net";
+import crypto from "node:crypto";
+import { isAllowedPrintTarget, MAX_PENDING_PRINT_JOBS, MAX_RETAINED_PRINT_JOBS, PRINT_JOB_TTL_MS, parsePrintAllowlist } from "./print-bridge-policy.js";
 
 const host = process.env.PRINT_BRIDGE_HOST || "127.0.0.1";
 const port = Number(process.env.PRINT_BRIDGE_PORT || 9876);
@@ -9,6 +11,7 @@ const allowedOrigin = process.env.PRINT_BRIDGE_ALLOWED_ORIGIN || "";
 const maxPayloadBytes = 1024 * 1024;
 const jobs = new Map();
 const queue = [];
+const allowedTargets = parsePrintAllowlist(process.env.PRINT_BRIDGE_ALLOWED_HOSTS, process.env.PRINT_BRIDGE_ALLOWED_PORTS);
 let processing = false;
 
 if (!token) {
@@ -75,14 +78,31 @@ const processQueue = async () => {
       job.error = error.message;
       job.completedAt = new Date().toISOString();
     }
+    job.contentBase64 = "";
+    pruneJobs();
   }
   processing = false;
 };
 
+const pruneJobs = () => {
+  const expiredBefore = Date.now() - PRINT_JOB_TTL_MS;
+  for (const [id, job] of jobs) {
+    if (job.status !== "queued" && job.status !== "processing" && Date.parse(job.createdAt) < expiredBefore) jobs.delete(id);
+  }
+  while (jobs.size > MAX_RETAINED_PRINT_JOBS) {
+    const oldestDone = [...jobs].find(([, job]) => job.status !== "queued" && job.status !== "processing");
+    if (!oldestDone) break;
+    jobs.delete(oldestDone[0]);
+  }
+};
+
+const cleanupTimer = setInterval(pruneJobs, 60_000);
+cleanupTimer.unref();
+
 const requestHandler = async (request, response) => {
   Object.entries(headers(request)).forEach(([key, value]) => response.setHeader(key, value));
   if (request.method === "OPTIONS") return response.writeHead(204).end();
-  if (request.method === "GET" && request.url === "/health") return json(response, 200, { ok: true, service: "mesaos-print-bridge", queue: queue.length });
+  if (request.method === "GET" && request.url === "/health") return json(response, 200, { ok: true, service: "mesaos-print-bridge" });
   if (!authorized(request)) return json(response, 401, { error: "Unauthorized" });
   if (request.method === "GET" && request.url === "/printers") return json(response, 200, { printers: [] });
   if (request.method === "GET" && request.url.startsWith("/jobs/")) {
@@ -92,12 +112,19 @@ const requestHandler = async (request, response) => {
   if (request.method === "POST" && request.url === "/print") {
     try {
       const body = await readBody(request);
-      if (!body.jobId || !body.contentBase64 || !body.printer?.type) return json(response, 400, { error: "jobId, contentBase64 and printer.type are required" });
+      if (typeof body.jobId !== "string" || !body.jobId.trim() || body.jobId.length > 120 || !body.contentBase64 || !body.printer?.type) return json(response, 400, { error: "A valid jobId, contentBase64 and printer.type are required" });
       if (!/^[A-Za-z0-9+/]+={0,2}$/.test(body.contentBase64)) return json(response, 400, { error: "contentBase64 is invalid" });
-      if (body.printer.type === "network" && (!body.printer.host || !Number.isInteger(Number(body.printer.port)))) return json(response, 400, { error: "Network printer requires host and port" });
-      if (body.printer.type === "network" && (Number(body.printer.port) < 1 || Number(body.printer.port) > 65535)) return json(response, 400, { error: "Invalid printer port" });
-      if (jobs.has(body.jobId)) return json(response, 200, jobs.get(body.jobId));
-      const job = { id: body.jobId, printer: { type: body.printer.type, host: body.printer.host || "", port: Number(body.printer.port || 0) }, status: "queued", createdAt: new Date().toISOString(), contentBase64: body.contentBase64 };
+      if (body.printer.type !== "network") return json(response, 400, { error: "Only network printers are supported" });
+      if (!isAllowedPrintTarget(body.printer.host, body.printer.port, allowedTargets)) return json(response, 403, { error: "Printer destination is not allowed by the local bridge policy" });
+      const contentHash = crypto.createHash("sha256").update(body.contentBase64).digest("hex");
+      if (jobs.has(body.jobId)) {
+        const previous = jobs.get(body.jobId);
+        if (previous.contentHash !== contentHash || previous.printer.host !== body.printer.host || previous.printer.port !== Number(body.printer.port)) return json(response, 409, { error: "jobId was already used for a different print job" });
+        return json(response, 200, { id: previous.id, status: previous.status });
+      }
+      pruneJobs();
+      if (queue.length >= MAX_PENDING_PRINT_JOBS) return json(response, 429, { error: "Print queue is full; retry later" });
+      const job = { id: body.jobId, printer: { type: body.printer.type, host: body.printer.host, port: Number(body.printer.port) }, status: "queued", createdAt: new Date().toISOString(), contentBase64: body.contentBase64, contentHash };
       jobs.set(job.id, job);
       queue.push(job);
       void processQueue();
