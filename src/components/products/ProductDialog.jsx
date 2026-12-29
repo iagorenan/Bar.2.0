@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ExternalLink } from "lucide-react";
+import { isGooglePhotosShareUrl } from "@/lib/image-url";
 
 const empty = {
   name: "",
@@ -141,9 +143,9 @@ export default function ProductDialog({ open, product, categories, groups, organ
           </div>
           <div className="space-y-1.5">
             <Label>Imagem do produto</Label>
-            <Input value={form.image_url} onChange={set("image_url")} placeholder="https://…" />
-            <p className="text-[10.5px] text-muted-foreground">Envie uma imagem horizontal ou quadrada de até 2 MB, preferencialmente JPG, PNG ou WebP. Tamanho recomendado: 800 × 600 px.</p>
-            {form.image_url && <img src={form.image_url} alt="Prévia do produto" className="h-28 w-full rounded-xl border border-border object-cover object-center" />}
+            <Input value={form.image_url} onChange={set("image_url")} placeholder="URL direta da imagem ou link compartilhado" />
+            <p className="text-[10.5px] leading-relaxed text-muted-foreground">Recomendado: foto quadrada (1:1), 800 × 800 px; mínimo 400 × 400 px. Use JPG, PNG ou WebP e comprima para até 2 MB antes de hospedar. Cole uma URL direta da imagem para ela aparecer no cardápio.</p>
+            {isGooglePhotosShareUrl(form.image_url) ? <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-3 text-xs leading-relaxed text-muted-foreground"><p>Este link compartilhado foi recebido, mas abre uma página do Google Fotos e não pode ser usado como imagem do produto.</p><a href={form.image_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 font-medium text-primary hover:underline">Abrir no Google Fotos <ExternalLink className="h-3 w-3" /></a><p className="mt-2">Para exibir a foto no cardápio, cole o endereço direto do arquivo de imagem.</p></div> : form.image_url && <img src={form.image_url} alt="Prévia quadrada da foto do produto no cardápio" className="h-28 w-28 rounded-xl border border-border object-cover object-center" loading="lazy" />}
           </div>
 
           <div className="grid grid-cols-2 gap-3">

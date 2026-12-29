@@ -22,7 +22,9 @@ export async function sendWelcomeEmail({ to, name }) {
 
 export async function sendResendEmail({ to, subject, html, text, tags = [] }) {
   if (!apiKey()) throw fail("O envio de e-mail ainda não foi configurado no servidor.", 503);
-  const from = process.env.RESEND_FROM_EMAIL || "MesaOS <onboarding@resend.dev>";
+  const configuredFrom = process.env.RESEND_FROM_EMAIL?.trim();
+  const from = configuredFrom || (process.env.NODE_ENV === "production" ? "" : "MesaOS <onboarding@resend.dev>");
+  if (!from) throw fail("Configure um remetente verificado em RESEND_FROM_EMAIL.", 503);
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey()}`, "Content-Type": "application/json" },

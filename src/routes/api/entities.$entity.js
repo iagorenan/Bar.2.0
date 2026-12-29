@@ -20,7 +20,7 @@ const permissionFor = (entity, action, data = {}) => {
   return permissionByEntity[entity] || "";
 };
 const adminOnlyEntities = new Set(["User", "Organization", "Plan", "Subscription", "SubscriptionInvoice", "PlatformAuditLog", "OrganizationModule"]);
-const serverManagedEntities = new Set(["User", "Organization", "Subscription", "SubscriptionInvoice", "PlatformAuditLog", "Payment", "CashSession", "Tab", "Order", "DiningTable", "DeliveryIntegration", "IntegrationProductMapping", "IntegrationEvent", "SmartPosTerminal", "OrganizationModule"]);
+const serverManagedEntities = new Set(["User", "Organization", "Subscription", "SubscriptionInvoice", "PlatformAuditLog", "Payment", "CashSession", "Tab", "Order", "DiningTable", "DeliveryIntegration", "IntegrationProductMapping", "IntegrationEvent", "SmartPosTerminal", "Printer", "OrganizationModule"]);
 const writableFields = {
   Category: new Set(["name", "sort_order", "active"]),
   Product: new Set(["name", "category_id", "description", "price_cents", "cost_cents", "image_url", "production_sector", "prep_minutes", "track_stock", "available", "delivery_enabled", "qr_menu_enabled", "addon_group_ids"]),
@@ -29,7 +29,7 @@ const writableFields = {
 };
 const establishmentSchema = z.object({
   name: z.string().trim().min(2).max(120), slug: z.string().regex(/^[a-z0-9-]{1,80}$/), description: z.string().max(2000),
-  logo_url: z.string().max(2000), banner_url: z.string().max(2000), primary_color: z.string().regex(/^#[0-9a-f]{6}$/i),
+  logo_url: z.string().max(10000), banner_url: z.string().max(10000), primary_color: z.string().regex(/^#[0-9a-f]{6}$/i),
   phone: z.string().max(30), whatsapp: z.string().max(30), address_line: z.string().max(240), city: z.string().max(80), state: z.string().max(40), opening_hours: z.string().max(1000),
   is_open: z.boolean(), storefront_enabled: z.boolean(), delivery_enabled: z.boolean(), pickup_enabled: z.boolean(), qr_menu_enabled: z.boolean(),
   delivery_fee_cents: z.number().int().min(0).max(100000000), minimum_order_cents: z.number().int().min(0).max(100000000), estimated_delivery_minutes: z.number().int().min(0).max(1440),
@@ -194,7 +194,10 @@ const moduleByEntity = { Product: "pos", Category: "pos", AddonGroup: "pos", Din
         if (!canManage(user) || Object.keys(payload.data).some((field) => !safe.has(field))) return json({ error: "Campos de estabelecimento inválidos para esta operação." }, 403);
         if (user.role !== "admin" && existing.id !== user.establishment_id) return json({ error: "Estabelecimento fora do seu acesso." }, 403);
          const parsedEstablishment = establishmentSchema.partial().safeParse(payload.data);
-         if (!parsedEstablishment.success) return json({ error: "Dados de estabelecimento invalidos." }, 400);
+         if (!parsedEstablishment.success) {
+           const details = parsedEstablishment.error.issues.map((issue) => `${issue.path.join(".") || "dados"}: ${issue.message}`);
+           return json({ error: `Dados do estabelecimento inválidos. ${details.join("; ")}` }, 400);
+         }
          payload.data = parsedEstablishment.data;
       }
       if (entity === "User" ? (user.role !== "admin" && !["CLIENT_OWNER", "CLIENT_ADMIN"].includes(user.staff_role)) : !canManage(user)) return json({ error: "Sem permissão para alterar este registro." }, 403);

@@ -20,11 +20,11 @@ export const createCustomerEfiCharge = createServerFn({ method: "POST" })
     const { db, user } = await customerContext(context);
     const invoice = await db.entities.SubscriptionInvoice.get(data.invoiceId);
     if (!invoice || invoice.organization_id !== user.organization_id) throw fail("Cobrança não encontrada.", 404);
-    if (invoice.status === "PAID") throw fail("Esta cobrança já foi paga.", 409);
+    if (["paid", "paga"].includes(String(invoice.status || "").toLowerCase())) throw fail("Esta cobrança já foi paga.", 409);
     const subscription = await db.entities.Subscription.filter({ organization_id: user.organization_id }, { limit: 1 });
     const current = subscription[0];
     if (!current) throw fail("Assinatura não encontrada.", 404);
     const transaction = await createSaaSInvoice({ organizationId: user.organization_id, subscriptionId: current.id, planId: current.plan_id, amountCents: Number(invoice.amount_cents || 0), description: `${data.method === "pix" ? "Pix" : "Boleto"} — ${invoice.reference || "Assinatura MesaOS"}` });
-    await db.entities.SubscriptionInvoice.update(invoice.id, { provider: "efi", provider_reference: transaction.external_id, status: "OPEN", payment_method: data.method });
+    await db.entities.SubscriptionInvoice.update(invoice.id, { provider: "efi", provider_reference: transaction.external_id, status: "pending", payment_method: data.method });
     return { transactionId: transaction.id, method: data.method, amountCents: transaction.amount_cents, externalId: transaction.external_id, pixCopyPaste: transaction.charge_payload?.pixCopiaECola || "", barcode: transaction.charge_payload?.codigoBarras || "", link: transaction.charge_payload?.link || transaction.charge_payload?.location || "", status: transaction.status };
   });

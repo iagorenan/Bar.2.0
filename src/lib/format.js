@@ -44,6 +44,7 @@ export const paymentStatus = {
   PARTIAL: { label: "Parcial", tone: "bg-amber-50 text-amber-700 border-amber-200" },
   PAID: { label: "Pago", tone: "bg-emerald-50 text-emerald-700 border-emerald-200" },
   REFUNDED: { label: "Estornado", tone: "bg-violet-50 text-violet-700 border-violet-200" },
+  REFUND_REQUIRED: { label: "Devolução pendente", tone: "bg-amber-50 text-amber-800 border-amber-200" },
 };
 
 export const channelLabel = {

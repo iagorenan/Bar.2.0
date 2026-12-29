@@ -1,65 +1,42 @@
 #!/usr/bin/env bash
-# backup-mesaos.sh — Cria backup do banco de dados e arquivos importantes.
-# Uso:
-#   bash backup-mesaos.sh           # Backup completo
-#   bash backup-mesaos.sh --db_only # Apenas banco
-
+# Backup consistente do MySQL MesaOS pelo container da aplicação.
+# Uso: bash scripts/backup-mesaos.sh [--db_only]
 set -Eeuo pipefail
 
+COMPOSE_DIR="${MESAOS_COMPOSE_DIR:-/home/lotustelecom/mesaos}"
 BACKUP_DIR="${MESAOS_BACKUP_DIR:-/home/lotustelecom/mesaos-backups}"
-DATE=$(date +%Y%m%d-%H%M%S)
-BACKUP_FILE="mesaos-${DATE}.tar.gz"
-DB_HOST="${MYSQL_HOST:-127.0.0.1}"
-DB_PORT="${MYSQL_PORT:-3306}"
-DB_USER="${MYSQL_USER:-mesaos}"
-DB_PASSWORD="${MYSQL_PASSWORD:-}"
-DB_NAME="${MYSQL_DATABASE:-mesaos}"
+STAMP="$(date -u +%Y%m%d-%H%M%S)"
+TMP_SQL="$(mktemp "/tmp/mesaos-${STAMP}.XXXXXX.sql")"
+ARCHIVE="${BACKUP_DIR}/mesaos-${STAMP}.sql.gz"
 
-log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
+cleanup() { rm -f -- "$TMP_SQL"; }
+trap cleanup EXIT
 
-create_backup() {
-    local rc=0
+if [[ ! -f "$COMPOSE_DIR/docker-compose.yml" ]]; then
+  echo "Compose não encontrado em $COMPOSE_DIR" >&2
+  exit 2
+fi
+mkdir -p -- "$BACKUP_DIR"
+chmod 700 "$BACKUP_DIR"
 
-    # Backup do contêiner MySQL (recomendado)
-    if docker compose -p mesaos -f /home/lotustelecom/mesaos/docker-compose.yml -f /home/lotustelecom/mesaos/docker-compose.override.yml exec -T mysql mysqldump -u root -p${DB_PASSWORD} ${DB_NAME} > /tmp/mesaos-${DATE}.sql 2>&1; then
-        log "Backup SQL criado em /tmp/mesaos-${DATE}.sql"
-    else
-        log "ERRO: Falha ao criar dump SQL" >&2
-        return 1
-    fi
+compose=(docker compose -p mesaos -f "$COMPOSE_DIR/docker-compose.yml")
+if [[ -f "$COMPOSE_DIR/docker-compose.override.yml" ]]; then
+  compose+=(-f "$COMPOSE_DIR/docker-compose.override.yml")
+fi
+"${compose[@]}" config -q
 
-    # Compactar
-    if tar -czf "${BACKUP_FILE}" -C /tmp mesaos-${DATE}.sql 2>/dev/null; then
-        log "Backup compactado: ${BACKUP_FILE} ($(du -h ${BACKUP_FILE} | cut -f1))"
-    else
-        log "ERRO: Falha ao compactar" >&2
-        return 1
-    fi
+"${compose[@]}" exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump --single-transaction --routines --triggers --events --hex-blob -u root "$MYSQL_DATABASE"' > "$TMP_SQL"
+if [[ ! -s "$TMP_SQL" ]]; then
+  echo "O dump MySQL ficou vazio; nenhum backup foi publicado." >&2
+  exit 1
+fi
 
-    # Mover para diretório de backup
-    if [ -d "${BACKUP_DIR}" ]; then
-        mv "${BACKUP_FILE}" "${BACKUP_DIR}/"
-        log "Arquivo movido para ${BACKUP_DIR}/"
-    else
-        mv "${BACKUP_FILE}" ./
-        log "Arquivo salvo em: $(pwd)/${BACKUP_FILE}"
-    fi
+gzip -c -- "$TMP_SQL" > "$ARCHIVE"
+chmod 600 "$ARCHIVE"
+if ! gzip -t -- "$ARCHIVE"; then
+  rm -f -- "$ARCHIVE"
+  echo "Falha ao validar o arquivo compactado." >&2
+  exit 1
+fi
 
-    # Limpar dump temporário
-    rm -f /tmp/mesaos-${DATE}.sql
-
-    log "Backup concluído com sucesso"
-}
-
-# Verificar dependências
-command -v docker >/dev/null 2>&1 || { echo "ERRO: Docker não encontrado"; exit 1; }
-command -v mysqldump >/dev/null 2>&1 || { echo "ERRO: mysqldump não encontrado"; exit 1; }
-
-case "${1:-}" in
-    --db_only)
-        create_backup
-        ;;
-    *)
-        create_backup
-        ;;
-esac
+echo "Backup MySQL validado: $ARCHIVE"

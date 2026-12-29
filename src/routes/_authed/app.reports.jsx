@@ -6,6 +6,7 @@ import { useWorkspace } from "@/lib/workspace";
 import { brl, channelLabel, methodLabel } from "@/lib/format";
 import PageHeader from "@/components/common/PageHeader";
 import StatCard from "@/components/common/StatCard";
+import { ErrorState, LoadingState } from "@/components/common/QueryFeedback";
 
 export const Route = createFileRoute("/_authed/app/reports")({
   component: ReportsPage,
@@ -25,7 +26,7 @@ function ReportsPage() {
 
   const since = useMemo(() => new Date(Date.now() - days * 86400000).toISOString(), [days]);
 
-  const { data } = useQuery({
+  const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: ["reports", establishmentId, days],
     enabled: Boolean(establishmentId),
     queryFn: async () => {
@@ -77,6 +78,9 @@ function ReportsPage() {
   }, [orders]);
 
   const maxChannel = byChannel[0]?.[1] || 1;
+
+  if (isError) return <div><PageHeader eyebrow="Análise" title="Relatórios" description="Vendas, produtos e pagamentos no período selecionado." /><ErrorState title="Não foi possível carregar os relatórios." message={error?.message} onRetry={refetch} /></div>;
+  if (isPending) return <div><PageHeader eyebrow="Análise" title="Relatórios" description="Vendas, produtos e pagamentos no período selecionado." /><LoadingState label="Calculando indicadores…" /></div>;
 
   return (
     <div>

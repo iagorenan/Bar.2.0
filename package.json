@@ -14,7 +14,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "db:seed": "node scripts/seed.js"
+    "db:seed": "node scripts/seed.js",
+    "print-bridge": "node scripts/print-bridge.js"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",

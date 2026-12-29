@@ -6,6 +6,7 @@ import { brl, formatTime, orderStatus, paymentStatus, channelLabel, callLabel, s
 import PageHeader from "@/components/common/PageHeader";
 import StatCard from "@/components/common/StatCard";
 import StatusPill from "@/components/common/StatusPill";
+import { ErrorState, LoadingState } from "@/components/common/QueryFeedback";
 
 export const Route = createFileRoute("/_authed/app/dashboard")({
   component: DashboardPage,
@@ -20,7 +21,7 @@ export default function DashboardPage() {
   const queryClient = useQueryClient();
   const since = startOfToday();
 
-  const { data } = useQuery({
+  const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: ["dashboard", establishmentId, since],
     enabled: Boolean(establishmentId),
     refetchInterval: 30000,
@@ -44,7 +45,9 @@ export default function DashboardPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
   });
 
-  if (loading) return <p className="text-sm text-muted-foreground">Carregando…</p>;
+  if (loading) return <LoadingState label="Carregando o restaurante…" />;
+  if (isError) return <div><PageHeader eyebrow="Visão geral" title={`Bom dia, ${establishment?.name || "restaurante"}.`} description="O que está acontecendo na operação agora." /><ErrorState title="Não foi possível carregar os dados da operação." message={error?.message} onRetry={refetch} /></div>;
+  if (isPending) return <div><PageHeader eyebrow="Visão geral" title={`Bom dia, ${establishment?.name || "restaurante"}.`} description="O que está acontecendo na operação agora." /><LoadingState label="Carregando pedidos, caixa e chamados…" /></div>;
 
   const orders = data?.orders || [];
   const payments = data?.payments || [];

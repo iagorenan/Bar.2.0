@@ -10,6 +10,7 @@ import { regenerateDiningTableQr } from "@/lib/server/workspace";
 import { useServerFn } from "@tanstack/react-start";
 import PageHeader from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
+import { EmptyState, ErrorState, LoadingState } from "@/components/common/QueryFeedback";
 
 export const Route = createFileRoute("/_authed/app/qr-menu")({
   component: QrMenuPage,
@@ -23,14 +24,15 @@ function QrMenuPage() {
   const [busy, setBusy] = useState(false);
   const regenerateQr = useServerFn(regenerateDiningTableQr);
 
-  const { data: tables = [] } = useQuery({
+  const { data: rawTables = [], isPending, isError, error, refetch } = useQuery({
     queryKey: ["tables", establishmentId],
     enabled: Boolean(establishmentId),
     queryFn: async () => {
       const page = await mesaApi.entities.DiningTable.filter({ establishment_id: establishmentId }, { sort: "label" });
-      return page.items;
+      return Array.isArray(page?.items) ? page.items : Array.isArray(page) ? page : [];
     },
   });
+  const tables = Array.isArray(rawTables) ? rawTables : Array.isArray(rawTables?.items) ? rawTables.items : [];
 
   const refreshTables = () => {
     queryClient.invalidateQueries({ queryKey: ["tables"] });
@@ -39,9 +41,16 @@ function QrMenuPage() {
 
   const regenerate = async (table) => {
     if (!confirm(`Gerar um novo QR Code para a mesa ${table.label}? O anterior deixa de funcionar.`)) return;
-    await regenerateQr({ data: { tableId: table.id } });
-    refreshTables();
-    toast.success("Novo token gerado.");
+    setBusy(true);
+    try {
+      await regenerateQr({ data: { tableId: table.id } });
+      await refreshTables();
+      toast.success("Novo token gerado.");
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível renovar o QR Code.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const link = (table) => `${window.location.origin}/menu/${table.qr_token}`;
@@ -54,7 +63,7 @@ function QrMenuPage() {
         description="O cliente escaneia o código da mesa, vê o cardápio e pede sem instalar nada. O pedido entra na comanda e a cozinha recebe."
         action={
           <div className="flex flex-wrap justify-end gap-2">
-            {tables.length > 0 && <Button variant="outline" className="rounded-full" onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" />Imprimir QR Codes</Button>}
+             {tables.length > 0 && <Button variant="outline" className="rounded-full" onClick={() => window.print()} aria-label="Imprimir QR Codes das mesas"><Printer className="mr-2 h-4 w-4" aria-hidden="true" />Imprimir QR Codes</Button>}
           </div>
         }
       />
@@ -72,7 +81,7 @@ function QrMenuPage() {
           {tables.length ? `Imprimir ${tables.length} QR Code${tables.length === 1 ? "" : "s"}` : "Cadastre uma mesa primeiro"}
         </Button>
       </section>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 print-qr-grid">
+      {isError ? <ErrorState title="Não foi possível carregar as mesas e QR Codes." message={error?.message} onRetry={refetch} /> : isPending ? <LoadingState label="Carregando mesas e QR Codes…" /> : tables.length === 0 ? <div className="rounded-xl border border-dashed border-border bg-card/50"><EmptyState title="Nenhuma mesa cadastrada." description="Cadastre mesas e comandas para gerar os QR Codes do salão." /></div> : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 print-qr-grid">
         {tables.map((table) => (
           <div key={table.id} className="rounded-xl border border-border bg-card p-4 print-qr-card">
             <div className="flex items-center justify-between print-table-label">
@@ -110,6 +119,7 @@ function QrMenuPage() {
                 <Printer className="h-3 w-3" /> imprimir
               </button>
               <button
+                disabled={busy}
                 onClick={() => regenerate(table)}
                 className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-[10.5px]"
               >
@@ -118,13 +128,7 @@ function QrMenuPage() {
             </div>
           </div>
         ))}
-      </div>
-
-      {tables.length === 0 && (
-        <div className="rounded-xl border border-dashed border-border px-6 py-16 text-center text-[13px] text-muted-foreground">
-          Cadastre mesas em “Mesas e comandas�? para gerar os QR Codes.
-        </div>
-      )}
+      </div>}
 
       <section className="mt-5 rounded-xl border border-border bg-card p-4">
         <h2 className="text-[13px] font-medium">Como o cliente usa</h2>

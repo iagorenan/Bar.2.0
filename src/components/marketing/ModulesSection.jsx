@@ -17,7 +17,7 @@ export default function ModulesSection() {
         <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-3">
           {modules.map((m, i) => {
             const Icon = icons[i % icons.length];
-            return <div key={m.title} className="group bg-background p-7 transition-colors hover:bg-card"><div className="flex items-center justify-between"><span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><Icon className="h-5 w-5" /></span><span className="num text-[11px] text-muted-foreground/60">0{i + 1}</span></div><h3 className="mt-6 text-lg">{m.title}</h3><p className="mt-2 text-[13.5px] leading-relaxed text-muted-foreground">{m.body}</p><span className="mt-5 inline-block text-xs font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100">Saiba mais →</span></div>;
+            return <article key={m.title} className="group min-h-56 bg-background p-6 transition-[background-color,box-shadow] hover:bg-card sm:p-7"><div className="flex items-center justify-between"><span className="grid h-11 w-11 place-items-center rounded-xl border border-primary/10 bg-primary/10 text-primary transition-transform duration-200 group-hover:scale-105"><Icon className="h-5 w-5" aria-hidden="true" /></span><span className="num text-[10px] font-medium tracking-widest text-muted-foreground/55">0{i + 1}</span></div><h3 className="mt-5 text-lg font-semibold tracking-tight">{m.title}</h3><p className="mt-2 text-[13.5px] leading-relaxed text-muted-foreground">{m.body}</p></article>;
           })}
         </div>
       </div>

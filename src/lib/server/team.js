@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { requireTenantAccess } from "@/lib/server/entitlements";
 import { withTransaction, hashPassword, getPool } from "@/lib/db.server";
-import { PERMISSION_KEYS } from "@/lib/server/permissions";
+import { PERMISSION_KEYS, ROLE_PERMISSIONS } from "@/lib/server/permissions";
 import { getEffectivePermissions } from "@/lib/server/authorization";
 import { logPermissionChange, logRoleChange, logStaffStatusChange, logAuditEvent, AUDIT_ACTIONS } from "@/lib/server/audit";
 
@@ -111,12 +111,13 @@ export const getUserPermissions = createServerFn({ method: "POST" })
     const me = await teamContext(service, context);
     const target = await service.entities.User.get(data.userId);
     if (!target || target.organization_id !== me.organization_id || target.establishment_id !== me.establishment_id) throw fail("Usuário não encontrado.", 404);
-    const rolePermissions = target.custom_role_id ? (await service.entities.Role.get(target.custom_role_id).catch(() => null))?.permissions || [] : [];
+    const customRolePermissions = target.custom_role_id ? (await service.entities.Role.get(target.custom_role_id).catch(() => null))?.permissions || [] : [];
+    const inherited = ROLE_PERMISSIONS[target.staff_role] || customRolePermissions;
     const exceptions = await service.entities.UserPermission.filter({ organization_id: me.organization_id, establishment_id: me.establishment_id, user_id: data.userId });
-    const denied = new Set(exceptions.filter((item) => item.effect === "DENY").map((item) => item.permission));
-    const allowed = new Set([...rolePermissions, ...exceptions.filter((item) => item.effect === "ALLOW").map((item) => item.permission)]);
-    denied.forEach((permission) => allowed.delete(permission));
-    return { inherited: rolePermissions, exceptions, effective: [...allowed] };
+    const effective = new Set(inherited);
+    exceptions.filter((item) => item.effect === "ALLOW").forEach((item) => effective.add(item.permission));
+    exceptions.filter((item) => item.effect === "DENY").forEach((item) => effective.delete(item.permission));
+    return { inherited, exceptions, effective: [...effective] };
   });
 
 export const setUserPermission = createServerFn({ method: "POST" })

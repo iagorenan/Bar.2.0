@@ -1,0 +1,148 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* MesaOS -À semantic design tokens. HSL channels keep Tailwind opacity utilities working. */
+@layer base {
+  :root {
+    color-scheme: light;
+    --background: 210 24% 97%;
+    --foreground: 216 30% 14%;
+    --card: 0 0% 100%;
+    --card-foreground: 216 27% 15%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 216 27% 15%;
+    --primary: 174 62% 29%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 22% 93%;
+    --secondary-foreground: 216 25% 20%;
+    --muted: 210 18% 95%;
+    --muted-foreground: 215 13% 43%;
+    --accent: 169 36% 92%;
+    --accent-foreground: 174 55% 20%;
+    --destructive: 0 68% 42%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 151 57% 30%;
+    --success-foreground: 0 0% 100%;
+    --warning: 34 86% 37%;
+    --warning-foreground: 0 0% 100%;
+    --info: 205 76% 38%;
+    --info-foreground: 0 0% 100%;
+    --border: 214 20% 86%;
+    --input: 214 20% 82%;
+    --ring: 174 62% 29%;
+    --chart-1: 172 65% 27%;
+    --chart-2: 205 76% 38%;
+    --chart-3: 34 86% 37%;
+    --chart-4: 258 48% 52%;
+    --chart-5: 151 57% 30%;
+    --radius: 0.625rem;
+    --font-heading: "Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+    --font-display: "Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+    --font-body: "Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    --shadow-sm: 0 1px 2px hsl(216 27% 15% / 0.05);
+    --shadow-md: 0 8px 24px hsl(216 27% 15% / 0.08);
+    --sidebar-background: 216 31% 14%;
+    --sidebar-foreground: 214 20% 88%;
+    --sidebar-primary: 169 52% 44%;
+    --sidebar-primary-foreground: 216 31% 12%;
+    --sidebar-accent: 216 25% 21%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 216 22% 23%;
+    --sidebar-ring: 169 52% 54%;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --background: 216 28% 10%;
+    --foreground: 210 20% 94%;
+    --card: 216 25% 13%;
+    --card-foreground: 210 20% 94%;
+    --popover: 216 25% 14%;
+    --popover-foreground: 210 20% 94%;
+    --primary: 169 52% 48%;
+    --primary-foreground: 216 31% 11%;
+    --secondary: 216 20% 19%;
+    --secondary-foreground: 210 20% 92%;
+    --muted: 216 20% 17%;
+    --muted-foreground: 214 14% 67%;
+    --accent: 171 31% 21%;
+    --accent-foreground: 169 50% 78%;
+    --destructive: 0 62% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 151 47% 43%;
+    --success-foreground: 0 0% 100%;
+    --warning: 36 83% 54%;
+    --warning-foreground: 216 31% 11%;
+    --info: 203 76% 55%;
+    --info-foreground: 216 31% 11%;
+    --border: 216 18% 25%;
+    --input: 216 18% 29%;
+    --ring: 169 52% 48%;
+    --chart-1: 169 52% 54%;
+    --chart-2: 203 76% 62%;
+    --chart-3: 36 83% 58%;
+    --chart-4: 258 68% 70%;
+    --chart-5: 151 47% 52%;
+    --shadow-sm: 0 1px 2px hsl(0 0% 0% / 0.18);
+    --shadow-md: 0 8px 24px hsl(0 0% 0% / 0.24);
+    --sidebar-background: 216 31% 8%;
+    --sidebar-foreground: 214 20% 88%;
+    --sidebar-primary: 169 52% 48%;
+    --sidebar-primary-foreground: 216 31% 10%;
+    --sidebar-accent: 216 25% 16%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 216 22% 18%;
+    --sidebar-ring: 169 52% 54%;
+  }
+
+  * { @apply border-border; }
+  html { font-family: var(--font-body); font-feature-settings: "cv02", "cv03", "cv04", "cv11"; }
+  body {
+    @apply bg-background text-foreground antialiased;
+    min-width: 320px;
+    overflow-x: hidden;
+    min-height: 100vh;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    background-image: radial-gradient(circle at 0% 0%, hsl(var(--accent) / 0.3), transparent 28rem);
+  }
+  button, a, input, select, textarea { @apply transition-colors duration-150; }
+  :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 3px; }
+  :disabled, [aria-disabled="true"] { cursor: not-allowed; }
+  h1, h2, h3, h4, h5, h6 { @apply font-semibold tracking-tight; scroll-margin-top: 6rem; }
+  ::selection { background: hsl(var(--primary) / 0.18); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+  }
+}
+
+@layer components {
+  .mesa-surface { @apply rounded-lg border bg-card; box-shadow: var(--shadow-sm); }
+  .mesa-focus { @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background; }
+}
+
+@layer utilities {
+  .hairline { @apply border border-foreground/10; }
+  .num { font-variant-numeric: tabular-nums; }
+  .text-balance { text-wrap: balance; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+@media print {
+  @page { margin: 12mm; }
+  body { background: white !important; }
+  .print-hide, nav, aside, header { display: none !important; }
+  main, main > div, .print-qr-grid { max-width: none !important; width: 100% !important; }
+  .print-qr-grid { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12mm !important; }
+  .print-qr-card { break-inside: avoid; border: 0 !important; color: #111 !important; padding: 10mm !important; text-align: center; }
+  .print-qr-card .print-table-label { display: block !important; }
+  .print-qr-card .print-table-label p { font-family: Arial, sans-serif !important; font-size: 20pt !important; font-weight: 700 !important; margin: 0 0 5mm !important; }
+  .print-qr-code { border: 0 !important; padding: 0 !important; }
+  .print-qr-code svg { width: 52mm !important; height: 52mm !important; }
+  .print-qr-link { display: none !important; }
+}

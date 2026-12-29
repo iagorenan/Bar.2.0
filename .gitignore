@@ -6,6 +6,8 @@
 .connecttef_key
 ctef_key*.txt
 *_key.txt
+*.p12
+*.pfx
 
 # logs
 *.log
@@ -15,6 +17,7 @@ node_modules
 *.local
 
 # build output
+coverage
 dist
 .output
 .tanstack

@@ -22,7 +22,12 @@ export async function requireSignedIn({ context, location }) {
   // A /me outage (429, 503) is not a sign-out: it rejects here and reaches the error
   // boundary, whose "Try again" asks the server again (a failed query caches nothing).
   const { user, error } = await context.queryClient.ensureQueryData(authQuery);
-  if (user) return { user };
+  if (user) {
+    if (user.must_change_password && !location.pathname.startsWith("/change-password")) {
+      throw redirect({ to: "/change-password", search: { returnTo: location.href }, reloadDocument: true });
+    }
+    return { user };
+  }
   // Thrown rather than returned so the children's loaders never run without a user.
   if (error?.type === "user_not_registered") throw new NotRegisteredError(error.message);
   // A document navigation on purpose: an app served behind the platform login gets the

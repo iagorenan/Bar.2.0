@@ -7,9 +7,9 @@ import mysql from "mysql2/promise";
 const ENTITY_NAMES = new Set([
   "Organization", "User", "Plan", "Subscription", "SubscriptionInvoice", "PlatformAuditLog",
   "Establishment", "Category", "Product", "AddonGroup", "DiningTable", "Tab", "Order",
-  "Payment", "CashSession", "ServiceCall", "DeliveryIntegration", "IntegrationEvent", "IntegrationProductMapping", "SmartPosTerminal", "PlanAddon", "OrganizationModule", "Role", "UserPermission", "Customer", "Supplier", "SaaSVendor", "CommissionRule", "SaaSCommission", "EfiTransaction", "EfiWebhookEvent", "SaaSPayout", "EfiIntegrationConfig", "FiscalDocument", "SystemIncident", "AuditLog",
+  "Payment", "CashSession", "ServiceCall", "DeliveryIntegration", "IntegrationEvent", "IntegrationProductMapping", "SmartPosTerminal", "Printer", "PlanAddon", "OrganizationModule", "Role", "UserPermission", "Customer", "Supplier", "SaaSVendor", "CommissionRule", "SaaSCommission", "EfiTransaction", "EfiWebhookEvent", "SaaSPayout", "EfiIntegrationConfig", "FiscalDocument", "SystemIncident", "AuditLog",
 ]);
-const ESTABLISHMENT_ENTITIES = new Set(["Category", "Product", "AddonGroup", "DiningTable", "Tab", "Order", "Payment", "CashSession", "ServiceCall", "DeliveryIntegration", "IntegrationProductMapping", "IntegrationEvent", "SmartPosTerminal", "Role", "UserPermission", "Customer", "Supplier", "AuditLog"]);
+const ESTABLISHMENT_ENTITIES = new Set(["Category", "Product", "AddonGroup", "DiningTable", "Tab", "Order", "Payment", "CashSession", "ServiceCall", "DeliveryIntegration", "IntegrationProductMapping", "IntegrationEvent", "SmartPosTerminal", "Printer", "Role", "UserPermission", "Customer", "Supplier", "AuditLog"]);
 const ORGANIZATION_MANAGERS = new Set(["CLIENT_OWNER", "CLIENT_ADMIN", "MANAGER"]);
 
 let pool;
@@ -164,7 +164,10 @@ export function createEntityClient({ user = null, serviceRole = true, executor =
         const merged = { ...old, ...patch, id, updated_date: stamp() };
         const now = stamp();
         await database.query("UPDATE mesa_records SET organization_id = ?, establishment_id = ?, lookup_email = ?, lookup_slug = ?, updated_at = ?, data = ? WHERE id = ? AND entity_type = ?", [merged.organization_id || null, merged.establishment_id || null, merged.email?.toLowerCase() || null, merged.slug || null, now, JSON.stringify(merged), id, entity]);
-        return entity === "User" ? stripPassword(merged) : merged;
+        const [rows] = await database.query("SELECT id, created_at, updated_at, data FROM mesa_records WHERE id = ? AND entity_type = ? LIMIT 1", [id, entity]);
+        if (!rows.length) throw Object.assign(new Error("A gravação não foi confirmada no banco de dados."), { status: 409 });
+        const persisted = toJson(rows[0]);
+        return entity === "User" ? stripPassword(persisted) : persisted;
       },
       async updateMany(query, operation) {
         await ensureSchema();

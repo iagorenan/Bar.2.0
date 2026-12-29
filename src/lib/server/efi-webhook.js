@@ -16,7 +16,7 @@ export async function processEfiWebhook({ eventType, externalId, organizationId,
   await db.entities.EfiTransaction.update(transaction.id, { status, provider_status: payload.status, confirmed_at: status === "paid" ? new Date().toISOString() : null });
   if (status === "paid") {
     const invoices = await db.entities.SubscriptionInvoice.filter({ organization_id: transaction.organization_id, provider_reference: externalId }, { limit: 1 });
-    if (invoices[0]) await db.entities.SubscriptionInvoice.update(invoices[0].id, { status: "PAID", paid_at: new Date().toISOString() });
+    if (invoices[0]) await db.entities.SubscriptionInvoice.update(invoices[0].id, { status: "paid", paid_at: new Date().toISOString() });
   }
   return { duplicate: false, status };
 }

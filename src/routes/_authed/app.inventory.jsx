@@ -8,6 +8,7 @@ import { useWorkspace } from "@/lib/workspace";
 import { brl, sectorLabel } from "@/lib/format";
 import PageHeader from "@/components/common/PageHeader";
 import StockAdjustDialog from "@/components/products/StockAdjustDialog";
+import { EmptyState, ErrorState, LoadingState } from "@/components/common/QueryFeedback";
 
 export const Route = createFileRoute("/_authed/app/inventory")({
   component: InventoryPage,
@@ -21,7 +22,7 @@ function InventoryPage() {
   const [term, setTerm] = useState("");
   const [dialog, setDialog] = useState(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["inventory", establishmentId],
     enabled: Boolean(establishmentId),
     queryFn: async () => {
@@ -39,9 +40,13 @@ function InventoryPage() {
   };
 
   const enableTracking = async (product) => {
-    await mesaApi.entities.Product.update(product.id, { track_stock: true });
-    refresh();
-    toast.success("Controle de estoque ativado.");
+    try {
+      await mesaApi.entities.Product.update(product.id, { track_stock: true });
+      await refresh();
+      toast.success("Controle de estoque ativado.");
+    } catch (error) {
+      toast.error(error?.message || "Não foi possível ativar o controle de estoque.");
+    }
   };
 
   const products = useMemo(() => {
@@ -93,16 +98,16 @@ function InventoryPage() {
         </span>
       </div>
 
-      {isLoading ? (
-        <p className="text-sm text-muted-foreground">Carregando inventário…</p>
+      {isError ? (
+        <ErrorState title="Não foi possível carregar o inventário." message={error?.message} onRetry={refetch} />
+      ) : isLoading ? (
+        <LoadingState label="Carregando inventário…" />
       ) : products.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border px-6 py-16 text-center">
-          <p className="text-[13px] text-muted-foreground">Nenhum produto cadastrado. Crie produtos no cardápio.</p>
-        </div>
+        <div className="rounded-xl border border-dashed border-border bg-card/50"><EmptyState title="Nenhum produto cadastrado." description="Crie produtos no catálogo para acompanhar o estoque." /></div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-border bg-card">
           <div className="overflow-x-auto">
-            <table className="w-full text-left">
+            <table className="w-full min-w-[680px] text-left">
               <thead>
                 <tr className="border-b border-border text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
                   <th className="px-4 py-2.5 font-normal">Produto</th>

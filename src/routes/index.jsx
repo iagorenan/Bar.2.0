@@ -10,7 +10,15 @@ import PlansSection from "@/components/marketing/PlansSection";
 import MarketingFooter from "@/components/marketing/MarketingFooter";
 import { ArrowRight } from "lucide-react";
 
-export const Route = createFileRoute("/")({ component: LandingPage });
+export const Route = createFileRoute("/")({
+  component: LandingPage,
+  head: () => ({ meta: [
+    { title: "MesaOS | Gestão completa para restaurantes" },
+    { name: "description", content: "PDV, mesas, pedidos, cozinha, estoque, delivery, equipe e gestão SaaS em uma plataforma para restaurantes." },
+    { property: "og:title", content: "MesaOS | Gestão completa para restaurantes" },
+    { property: "og:description", content: "Organize a operação do restaurante em um só sistema: do salão ao delivery, com gestão por estabelecimento." },
+  ] }),
+});
 
 function LandingPage() {
   const navigate = useNavigate();

@@ -1,70 +1,47 @@
-# MAPA_DE_MODULOS.md
+# Mapa de módulos
 
-# Mapa Completo de Módulos do MesaOS
+**Atualizado em:** 2026-12-15
+Mapa baseado nos arquivos atuais do projeto. Uma rota não garante que todos os fluxos do módulo estejam completos.
 
-**Repositório:** https://github.com/iagorenan/Bar.2.0  
-**Data:** 2026-11-29
+## Interface do cliente
 
-## 1. Frontend
+Páginas em `src/routes/_authed/`, usando `src/routes/_authed/app.jsx` e `src/components/layout/AppShell.jsx`.
 
-### Rotas Principais
+| Área | Arquivos principais |
+|---|---|
+| Visão geral | `app.index.jsx`, `app.dashboard.jsx` |
+| PDV e Smart POS | `app.pos.jsx`, `app.smartpos.jsx` |
+| Mesas e atendimento | `app.tables.jsx`, `app.waiter.jsx` |
+| Produtos, categorias e estoque | `app.products.jsx`, `app.categories.jsx`, `app.inventory.jsx`, `app.stock.jsx` |
+| Pedidos e delivery | `app.orders.jsx`, `app.live-orders.jsx`, `app.delivery.jsx` |
+| Cardápio QR | `app.qr-menu.jsx`, `src/routes/menu.$token.jsx`, `src/routes/r.$slug.jsx` |
+| Pagamentos e caixa | `app.payments.jsx`, `app.cash.jsx` |
+| Relatórios, clientes e equipe | `app.reports.jsx`, `app.customers.jsx`, `app.users.jsx` |
+| Configurações | `app.settings.jsx`, `app.settings_*.jsx` |
+| Fiscal | `app.fiscal.jsx` |
 
-**Authed Routes (/_authed)**
-- `/dashboard` → app.dashboard.jsx
-- `/pos` → app.smartpos.jsx
-- `/tables` → app.tables.jsx
-- `/products` → app.products.jsx
-- `/inventory` → app.inventory.jsx
-- `/cash` → app.cash.jsx
-- `/orders` → app.orders.jsx
-- `/qrmenu` → qrmenu.jsx
-- `/delivery` → delivery.jsx
-- `/kds` → kds.jsx
-- `/kitchen` → kitchen.jsx
-- `/team` → team.jsx
-- `/portal` → portal.jsx
+## Portal Central
 
-### Components
+Rotas `src/routes/_authed/platform.*.jsx`, agrupadas por `platform.jsx` e `PlatformShell.jsx`. Inclui organizações, planos, módulos, adicionais, assinaturas, faturas, vendedores, incidentes e auditoria.
 
-- `components/ui/*` (shadcn components)
-- `components/layout/AppShell.jsx`
-- `components/dashboard/KPIs.jsx` (428 linhas)
-- `components/shared/*`
+## Servidor e dados
 
-## 2. Backend
+- `src/lib/server/` contém server functions e integrações.
+- `src/lib/db.server.js`, `database/schema.sql` e `database/migrations/` implementam persistência e evolução do schema.
+- `src/routes/api/` contém handlers HTTP, integrações e webhooks.
+- `modules.js`, `entitlements.js` e `module-catalog.js` tratam acesso por plano/organização.
 
-### Server Routes
+## Integrações
 
-- `src/lib/server/platform.js`
-- `src/lib/server/modules.js`
-- `src/lib/server/entitlements.js`
-- `src/lib/server/terminals.js`
-- `src/lib/server/channels.js`
+- iFood: `ifood.js`, `ifood-api.server.js`, `ifood-events.server.js` e `src/routes/api/integrations.$provider.js`; estado parcial. Veja [`../integracoes/IFOOD.md`](../integracoes/IFOOD.md).
+- ConnectTEF: `connecttef.js`, `connecttef-platform.js`, `connecttef-operations.js` e `src/routes/api/connecttef.$action.js`.
+- Resend: `resend.js` e `src/routes/api/resend.$action.js`.
+- Efí SaaS: `saas-finance.js`, `efi-credentials.js` e `efi-pix-transfer.js`; cadastro de vendedor/comissão e repasse Pix estão no código. O certificado precisa ser montado no runtime e o fluxo ainda não foi homologado. Veja [`../security/SAAS_FINANCE_PHASE1.md`](../security/SAAS_FINANCE_PHASE1.md).
+- Outros provedores podem usar adaptadores sandbox; confirme antes de classificá-los como integrações reais.
 
-### Integrations
+## Comandos e documentação operacional
 
-- `src/lib/server/delivery-integrations.js`
-- `src/lib/server/ifood.js`
-- `src/lib/server/connecttef-platform.js` (ativo)
-- `src/lib/server/resend.js`
+Scripts do `package.json`: `npm run dev`, `npm run build`, `npm run lint`, `npm test`, `npm run test:e2e`, `npm run db:migrate` e `npm run db:seed`.
 
-## 3. Banco de Dados
-
-- `database/migrations/`
-- `database/schema.sql`
-- `scripts/seed.js`
-- `scripts/migrate.js`
-
-## 4. Configurações
-
-- `package.json` (scripts, deps)
-- `vite.config.js`
-- `docker-compose.yml`
-- `Dockerfile`
-- `.env.example`
-
-## 5. Testes
-
-- `test/`
-- `vitest.config.js`
-- `playwright.config.js`
+- [Deploy](../DEPLOY.md)
+- [Pagamentos e cancelamentos](../PAGAMENTOS_E_CANCELAMENTOS.md)

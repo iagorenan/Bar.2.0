@@ -4,10 +4,18 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { slugify } from "@/lib/format";
 import { withTransaction } from "@/lib/db.server";
-import { assertTenantLimit } from "@/lib/server/entitlements";
+import { assertTenantLimitInTransaction } from "@/lib/server/entitlements.server";
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const DAY = 86400000;
+const normalizeInvoiceStatus = (value) => {
+  const status = String(value || "").trim().toLowerCase();
+  if (["open", "ativa", "active"].includes(status)) return "pending";
+  if (["concluida", "concluída", "paga"].includes(status)) return "paid";
+  if (["canceled", "removida_pelo_usuario_recebedor"].includes(status)) return "cancelled";
+  if (["vencida", "expired"].includes(status)) return "overdue";
+  return status;
+};
 
 async function requirePlatformAdmin(service, userId) {
   const me = await service.entities.User.get(userId);
@@ -164,10 +172,9 @@ export const createEstablishment = createServerFn({ method: "POST" })
     const organization = await service.entities.Organization.get(data.organizationId);
     if (!organization) throw fail("Organização não encontrada.", 404);
 
-    return withTransaction(async (tx) => {
+    return withTransaction(async (tx, connection) => {
     await tx.entities.Organization.get(organization.id);
-    const currentEstablishments = await tx.entities.Establishment.filter({ organization_id: organization.id });
-    await assertTenantLimit(tx, organization.id, "establishment_limit", currentEstablishments.length + 1);
+    await assertTenantLimitInTransaction(tx, connection, organization.id, "establishment_limit", 1);
     const base = slugify(data.name) || "restaurante";
     let slug = base;
     let attempt = 1;
@@ -354,11 +361,12 @@ export const registerInvoicePayment = createServerFn({ method: "POST" })
     const actor = await requirePlatformAdmin(service, context.user.id);
     return withTransaction(async (tx) => {
       const invoice = await tx.entities.SubscriptionInvoice.get(data.invoiceId);
-      if (invoice.status === "paid") return { ok: true, alreadyPaid: true };
+      const invoiceStatus = normalizeInvoiceStatus(invoice.status);
+      if (invoiceStatus === "paid") return { ok: true, alreadyPaid: true };
       const subscription = await tx.entities.Subscription.get(invoice.subscription_id).catch(() => null);
       if (!subscription || subscription.organization_id !== invoice.organization_id) throw fail("Invoice subscription does not match its organization.", 409);
       if (subscription.status === "CANCELLED") throw fail("A cancelled subscription cannot be reactivated by paying this invoice.", 409);
-      if (!["pending", "overdue"].includes(invoice.status)) throw fail("This invoice cannot be marked as paid.", 409);
+      if (!["pending", "overdue"].includes(invoiceStatus)) throw fail("This invoice cannot be marked as paid.", 409);
       const paidAt = new Date();
       await tx.entities.SubscriptionInvoice.update(invoice.id, { status: "paid", paid_at: paidAt.toISOString(), payment_method: data.method });
       if (subscription) {

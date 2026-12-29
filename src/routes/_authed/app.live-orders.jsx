@@ -9,6 +9,8 @@ import { useWorkspace } from "@/lib/workspace";
 import { formatTime } from "@/lib/format";
 import PageHeader from "@/components/common/PageHeader";
 import OrderCard from "@/components/orders/OrderCard";
+import { ErrorState, LoadingState } from "@/components/common/QueryFeedback";
+import { cancelIfoodDriverRequest, getIfoodShippingAvailability, getIfoodShippingTracking, requestIfoodDriver } from "@/lib/server/ifood";
 
 export const Route = createFileRoute("/_authed/app/live-orders")({
   component: LiveOrdersPage,
@@ -36,7 +38,7 @@ function LiveOrdersPage() {
   const queryClient = useQueryClient();
   const [channel, setChannel] = useState("digital");
 
-  const { data, isLoading, dataUpdatedAt } = useQuery({
+  const { data, isLoading, isError, error, refetch, dataUpdatedAt } = useQuery({
     queryKey: ["live-orders", establishmentId],
     enabled: Boolean(establishmentId),
     refetchInterval: 15000,
@@ -50,9 +52,16 @@ function LiveOrdersPage() {
   });
 
   const updateStatus = useServerFn(updateOperationalOrder);
+  const checkDriver = useServerFn(getIfoodShippingAvailability);
+  const askDriver = useServerFn(requestIfoodDriver);
+  const cancelDriver = useServerFn(cancelIfoodDriverRequest);
+  const trackDriver = useServerFn(getIfoodShippingTracking);
   const update = useMutation({
     mutationFn: ({ id, patch }) => updateStatus({ data: { id, status: patch.status } }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["live-orders"] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["live-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["table-orders"] });
+    },
     onError: (error) => toast.error(error?.message || "Não foi possível atualizar o pedido."),
   });
 
@@ -60,6 +69,13 @@ function LiveOrdersPage() {
     const filter = channelFilters.find((item) => item.key === channel);
     return (data || []).filter((order) => !filter?.channels || filter.channels.includes(order.channel));
   }, [data, channel]);
+
+  const requestDriver = async (order) => {
+    try { const quote = await checkDriver({ data: { orderId: order.id } }); const gross = quote?.quote?.grossValue; const cost = Number.isFinite(Number(gross)) ? ` Custo estimado: R$ ${Number(gross).toFixed(2)}.` : ""; if (!window.confirm(`Solicitar entregador para ${order.code}?${cost} A alocação depende de confirmação do iFood.`)) return; await askDriver({ data: { orderId: order.id, quoteId: quote.id } }); toast.success("Solicitação enviada ao iFood; aguardando alocação."); queryClient.invalidateQueries({ queryKey: ["live-orders", establishmentId] }); }
+    catch (error) { toast.error(error?.message || "Não foi possível solicitar o entregador."); }
+  };
+  const cancelDriverRequest = async (order) => { try { await cancelDriver({ data: { orderId: order.id } }); toast.success("Cancelamento enviado ao iFood."); queryClient.invalidateQueries({ queryKey: ["live-orders", establishmentId] }); } catch (error) { toast.error(error?.message || "Não foi possível cancelar a solicitação."); } };
+  const showDriverTracking = async (order) => { try { const result = await trackDriver({ data: { orderId: order.id } }); const url = result?.trackingUrl || result?.url; const latitude = result?.location?.latitude ?? result?.latitude; const longitude = result?.location?.longitude ?? result?.longitude; if (url) window.open(url, "_blank", "noopener,noreferrer"); else if (Number.isFinite(Number(latitude)) && Number.isFinite(Number(longitude))) window.open(`https://www.google.com/maps?q=${latitude},${longitude}`, "_blank", "noopener,noreferrer"); else toast.info("Rastreamento consultado; aguarde novas atualizações do iFood."); } catch (error) { toast.error(error?.message || "Rastreamento indisponível."); } };
 
   return (
     <div>
@@ -92,8 +108,10 @@ function LiveOrdersPage() {
         ))}
       </div>
 
-      {isLoading ? (
-        <p className="text-sm text-muted-foreground">Carregando pedidos…</p>
+      {isError ? (
+        <ErrorState title="Não foi possível carregar o monitor de pedidos." message={error?.message} onRetry={refetch} />
+      ) : isLoading ? (
+        <LoadingState label="Carregando pedidos da operação…" />
       ) : (
         <div className="grid gap-4 lg:grid-cols-3">
           {columns.map((column) => {
@@ -126,6 +144,9 @@ function LiveOrdersPage() {
                           if (confirm(`Cancelar o pedido ${target.code}?`))
                             update.mutate({ id: target.id, patch: { status: "CANCELLED" } });
                         }}
+                        onRequestIfoodDriver={requestDriver}
+                        onCancelIfoodDriver={cancelDriverRequest}
+                        onIfoodTracking={showDriverTracking}
                       />
                     ))}
                   </div>

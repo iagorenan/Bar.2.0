@@ -35,7 +35,7 @@ export default function MarketingNav() {
   return (
     <header
       className={`sticky top-0 z-50 transition-[background-color,border-color,box-shadow] duration-300 ${
-        scrolled ? "border-b border-border bg-background/90 shadow-sm backdrop-blur-xl" : "border-b border-transparent"
+        scrolled ? "border-b border-border bg-background/95 shadow-sm backdrop-blur-xl" : "border-b border-border/50 bg-background/80 backdrop-blur-md"
       }`}
     >
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-5">
@@ -54,13 +54,13 @@ export default function MarketingNav() {
         <div className="hidden items-center gap-2 md:flex">
           <Link
             to="/login"
-            className="rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background transition-opacity hover:opacity-90"
+            className="rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-md"
           >
             Ir para o sistema
           </Link>
           <Link
             to="/register"
-            className="rounded-full border border-border px-4 py-2 text-sm text-foreground/80 transition-colors hover:text-foreground"
+            className="rounded-full border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:border-primary/35 hover:bg-card"
           >
             Criar conta
           </Link>
@@ -76,7 +76,7 @@ export default function MarketingNav() {
         </button>
       </div>
       {open && (
-        <div id="mobile-menu" className="border-t border-border bg-background px-5 py-4 md:hidden">
+        <div id="mobile-menu" className="border-t border-border bg-background/98 px-5 py-4 shadow-lg shadow-foreground/5 backdrop-blur-xl md:hidden">
           <div className="flex flex-col gap-4">
             {links.map((l) => (
               <a key={l.href} href={l.href} onClick={() => setOpen(false)} className="text-sm text-muted-foreground">
@@ -84,7 +84,7 @@ export default function MarketingNav() {
               </a>
             ))}
             <div className="flex flex-col gap-2 pt-2">
-              <Link to="/login" className="rounded-full bg-foreground px-4 py-2 text-center text-sm font-medium text-background">
+              <Link to="/login" className="rounded-full bg-primary px-4 py-3 text-center text-sm font-semibold text-primary-foreground">
                 Ir para o sistema
               </Link>
               <Link to="/register" className="rounded-full border border-border px-4 py-2 text-center text-sm">

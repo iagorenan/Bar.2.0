@@ -1,36 +1,30 @@
-# Fase 1 — Fundação do Financeiro SaaS Efí
+# Financeiro SaaS Efí — estado atual
 
-## Implementado
+**Revisado em:** 2026-12-15
 
-- Entidades polimórficas registradas:
-  - `SaaSVendor`
-  - `CommissionRule`
-  - `SaaSCommission`
-  - `EfiTransaction`
-  - `EfiWebhookEvent`
-  - `SaaSPayout`
-  - `EfiIntegrationConfig`
-- Cliente de entidades atualizado.
-- Migration `002_saas_finance_foundation.sql` criada com:
-  - idempotência de eventos Efí;
-  - índices de organização/status;
-  - lock para processamento financeiro.
-- Permissões administrativas exclusivas:
-  - `saas.finance.view`
-  - `saas.finance.manage`
-  - `saas.vendors.manage`
-  - `saas.commissions.manage`
-  - `saas.payouts.manage`
-  - `saas.efi.manage`
-- Server functions restritas a `role === admin` para consultar e salvar a configuração SaaS da Efí.
+Este documento descreve o código encontrado no repositório. A presença dos fluxos não comprova homologação ou execução de Pix real.
 
-## Não implementado nesta fase
+## Base e credenciais
 
-- Cobrança real Efí.
-- Split real.
-- Criptografia gerenciada de credenciais.
-- Webhook de produção.
-- Cálculo e repasse de comissões.
-- Cadastro visual de vendedores.
+- Entidades registradas: `SaaSVendor`, `CommissionRule`, `SaaSCommission`, `EfiTransaction`, `EfiWebhookEvent`, `SaaSPayout` e `EfiIntegrationConfig`.
+- A migration `002_saas_finance_foundation.sql` adiciona estruturas de idempotência, índices e lock financeiro.
+- O acesso às funções administrativas é restrito a usuários `admin` do Portal Central.
+- Credenciais podem ser cifradas com AES-256-GCM usando `EFI_CREDENTIALS_ENCRYPTION_KEY`; a chave deve ter 32 bytes em Base64 e ficar fora do repositório.
 
-Esses itens permanecem bloqueados até configuração de KMS/secret manager, credenciais de homologação e confirmação da modalidade Split autorizada pela Efí. Nenhuma cobrança real foi ativada.
+## Repasse Pix implementado no código
+
+Em `src/lib/server/saas-finance.js`, o Portal Central pode cadastrar vendedor e chave Pix, atribuir vendedor a organização, registrar comissões, reservar comissões para repasse, aprovar manualmente o envio e consultar o estado do Pix. O fluxo usa idempotência (`id_envio`), credenciais Efí, mTLS com certificado PKCS#12, chave do pagador e consulta posterior do Pix enviado. Resultado inconclusivo fica `under_review` para evitar reenvio automático.
+
+Esse fluxo é repasse de comissão a vendedor. Ele não implementa split automático das vendas/compras dos clientes.
+
+## Requisitos e pendências
+
+- Configurar no servidor `EFI_CREDENTIALS_ENCRYPTION_KEY`, credenciais Efí, `EFI_PIX_CERT_PASSWORD`, `EFI_PIX_PAYER_KEY` e o caminho `EFI_PIX_CERT_PATH`.
+- O certificado precisa estar disponível dentro do container runtime por secret ou volume somente leitura. O Dockerfile atual não o copia nem monta; sem isso, a verificação de certificado no app ficará falsa.
+- Não existe confirmação por webhook Efí nesse fluxo; o estado é consultado manualmente.
+- Não há registro de homologação ponta a ponta nem de transferência real neste projeto/publicação.
+- É necessária reconciliação após falha de comunicação, aprovação concorrente e resposta ambígua. O estado `under_review` exige análise manual.
+
+## Segurança do certificado
+
+Não versionar certificado, chave Pix ou credenciais e não incluí-los em imagens ou pacotes de deploy. O certificado existente na árvore/histórico do repositório deve ser considerado potencialmente exposto: substituir/rotacionar junto à Efí e removê-lo do versionamento conforme a política do repositório. Ver também [`INVENTARIO_DE_PROBLEMAS.md`](../auditoria/INVENTARIO_DE_PROBLEMAS.md).

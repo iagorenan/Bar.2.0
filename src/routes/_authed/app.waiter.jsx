@@ -4,6 +4,7 @@ import { mesaApi } from "@/lib/client";
 import { useWorkspace } from "@/lib/workspace";
 import { brl, callLabel, formatTime } from "@/lib/format";
 import PageHeader from "@/components/common/PageHeader";
+import { ErrorState, LoadingState } from "@/components/common/QueryFeedback";
 
 export const Route = createFileRoute("/_authed/app/waiter")({
   component: WaiterPage,
@@ -15,7 +16,7 @@ function WaiterPage() {
   const establishmentId = establishment?.id;
   const queryClient = useQueryClient();
 
-  const { data } = useQuery({
+  const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: ["waiter", establishmentId],
     enabled: Boolean(establishmentId),
     refetchInterval: 12000,
@@ -42,6 +43,9 @@ function WaiterPage() {
 
   const tabFor = (tableId) => (data?.tabs || []).find((tab) => tab.table_id === tableId);
 
+  if (isError) return <div><PageHeader eyebrow="Salão" title="Atendimento" description="Chamados do QR Menu chegam aqui em tempo real. Use no celular durante o serviço." /><ErrorState title="Não foi possível carregar os chamados e mesas." message={error?.message} onRetry={refetch} /></div>;
+  if (isPending) return <div><PageHeader eyebrow="Salão" title="Atendimento" description="Chamados do QR Menu chegam aqui em tempo real. Use no celular durante o serviço." /><LoadingState label="Carregando salão e chamados…" /></div>;
+
   return (
     <div>
       <PageHeader
@@ -60,14 +64,14 @@ function WaiterPage() {
         ) : (
           <ul className="divide-y divide-border/70">
             {data.calls.map((call) => (
-              <li key={call.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                <div>
+              <li key={call.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
                   <p className="text-[13px] font-medium">{call.table_label || "Mesa"}</p>
                   <p className="text-[11px] text-muted-foreground">
                     {callLabel[call.type]} · {formatTime(call.created_date)}
                   </p>
                 </div>
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
                   {call.status === "OPEN" && (
                     <button
                       onClick={() => updateCall.mutate({ id: call.id, status: "ACKNOWLEDGED" })}
@@ -99,7 +103,7 @@ function WaiterPage() {
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
           {(data?.tables || []).map((table) => {
             const tab = tabFor(table.id);
-            const due = tab ? Number(tab.subtotal_cents || 0) - Number(tab.paid_cents || 0) : 0;
+            const due = tab ? Math.max(0, Number(tab.subtotal_cents || 0) - Number(tab.paid_cents || 0)) : 0;
             return (
               <div
                 key={table.id}

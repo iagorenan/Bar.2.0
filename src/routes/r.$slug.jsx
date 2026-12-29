@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ShoppingBag, X, Bike, Check } from "lucide-react";
 import { getStorefront, createDeliveryOrder } from "@/lib/server/channels";
 import { brl, toCents } from "@/lib/format";
+import { isGooglePhotosShareUrl } from "@/lib/image-url";
 import { useCart } from "@/lib/useCart";
 import PublicMenu from "@/components/public/PublicMenu";
 import ProductOptionsDialog from "@/components/pos/ProductOptionsDialog";
@@ -122,7 +123,7 @@ function StorefrontPage() {
   return (
     <div className="min-h-screen bg-background pb-28">
       <div className="relative h-44 w-full overflow-hidden sm:h-60">
-        {establishment.banner_url ? (
+        {establishment.banner_url && !isGooglePhotosShareUrl(establishment.banner_url) ? (
           <img src={establishment.banner_url} alt={establishment.name} className="h-full w-full object-cover" />
         ) : (
           <div className="h-full w-full" style={{ background: `linear-gradient(135deg, ${accent}, #1c1917)` }} />
@@ -132,7 +133,7 @@ function StorefrontPage() {
       <div className="mx-auto mt-4 w-full max-w-3xl px-4">
         <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
           <div className="flex items-start gap-3">
-            {establishment.logo_url ? (
+            {establishment.logo_url && !isGooglePhotosShareUrl(establishment.logo_url) ? (
               <img src={establishment.logo_url} alt="" className="h-14 w-14 rounded-xl object-cover" />
             ) : (
               <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl font-display text-xl text-white" style={{ backgroundColor: accent }}>

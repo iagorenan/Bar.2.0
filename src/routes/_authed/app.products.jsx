@@ -9,6 +9,7 @@ import { brl, sectorLabel } from "@/lib/format";
 import PageHeader from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
 import ProductDialog from "@/components/products/ProductDialog";
+import { EmptyState, ErrorState, LoadingState } from "@/components/common/QueryFeedback";
 
 export const Route = createFileRoute("/_authed/app/products")({
   component: ProductsPage,
@@ -24,7 +25,7 @@ function ProductsPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [term, setTerm] = useState("");
 
-  const { data } = useQuery({
+  const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: ["catalog", establishmentId],
     enabled: Boolean(establishmentId),
     queryFn: async () => {
@@ -90,17 +91,16 @@ function ProductsPage() {
         <span className="text-[11.5px] text-muted-foreground">{products.length} itens</span>
       </div>
 
-      {products.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border px-6 py-16 text-center">
-          <p className="text-[13px] text-muted-foreground">Nenhum produto cadastrado ainda.</p>
-          <Button className="mt-4 rounded-full" onClick={() => setDialogOpen(true)}>
-            Cadastrar primeiro produto
-          </Button>
-        </div>
+      {isError ? (
+        <ErrorState title="Não foi possível carregar o catálogo de produtos." message={error?.message} onRetry={refetch} />
+      ) : isPending ? (
+        <LoadingState label="Carregando produtos, categorias e adicionais…" />
+      ) : products.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border bg-card/50"><EmptyState title={term ? "Nenhum produto corresponde à busca." : "Seu catálogo ainda está vazio."} description={term ? "Tente outro termo." : "Cadastre o primeiro produto para começar a vender."} action={<Button onClick={() => { setEditing(null); setDialogOpen(true); }}>Cadastrar primeiro produto</Button>} /></div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-border bg-card">
           <div className="overflow-x-auto">
-            <table className="w-full text-left">
+            <table className="w-full min-w-[760px] text-left">
               <thead>
                 <tr className="border-b border-border text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
                   <th className="px-4 py-2.5 font-normal">Produto</th>

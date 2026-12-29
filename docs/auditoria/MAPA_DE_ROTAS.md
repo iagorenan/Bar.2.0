@@ -1,52 +1,51 @@
-# MAPA_DE_ROTAS.md
+# Mapa de rotas
 
-# Mapa Completo de Rotas do MesaOS
+**Atualizado em:** 2026-12-15
+As rotas são geradas por TanStack Router a partir dos arquivos em `src/routes/`. Este mapa lista os arquivos encontrados; não substitui a validação de acesso/permissões em cada server function.
 
-**Repositório:** https://github.com/iagorenan/Bar.2.0  
-**Data:** 2026-11-29
+## Entrada e autenticação
 
-## Rotas Principais (TanStack Router)
+| Arquivo | Rota/uso |
+|---|---|
+| `src/routes/index.jsx` | Página inicial |
+| `src/routes/login.jsx` | Login |
+| `src/routes/register.jsx` | Cadastro |
+| `src/routes/forgot-password.jsx` | Recuperação de senha |
+| `src/routes/reset-password.jsx` | Redefinição de senha |
+| `src/routes/change-password.jsx` | Troca de senha |
+| `src/routes/mfa.jsx` | Autenticação multifator |
+| `src/routes/_guest.jsx` | Layout público |
+| `src/routes/_authed.jsx` | Proteção/layout autenticado |
 
-### Rotas de Raiz
-- `src/routes/__root.jsx` (layout principal)
-- `src/routes/_authed.jsx` (rotas protegidas)
-- `src/routes/_guest.jsx` (rotas públicas)
+## Aplicação do cliente (`/app`)
 
-### Rotas Authed
-- `/dashboard` → `src/routes/_authed/app.dashboard.jsx`
-- `/pos` → `src/routes/_authed/app.smartpos.jsx`
-- `/tables` → `src/routes/_authed/app.tables.jsx`
-- `/products` → `src/routes/_authed/app.products.jsx`
-- `/inventory` → `src/routes/_authed/app.inventory.jsx`
-- `/cash` → `src/routes/_authed/app.cash.jsx`
-- `/orders` → `src/routes/_authed/app.orders.jsx`
-- `/qrmenu` → `src/routes/_authed/qrmenu.jsx`
-- `/delivery` → `src/routes/_authed/delivery.jsx`
-- `/kds` → `src/routes/_authed/kds.jsx`
-- `/kitchen` → `src/routes/_authed/kitchen.jsx`
-- `/team` → `src/routes/_authed/team.jsx`
-- `/portal` → `src/routes/_authed/portal.jsx`
+Layout em `src/routes/_authed/app.jsx`; páginas em `src/routes/_authed/`:
 
-### Rotas de Error
-- `src/routes/error.jsx`
+`/app`, `/app/dashboard`, `/app/pos`, `/app/smartpos`, `/app/tables`, `/app/waiter`, `/app/products`, `/app/categories`, `/app/inventory`, `/app/stock`, `/app/orders`, `/app/live-orders`, `/app/delivery`, `/app/qr-menu`, `/app/payments`, `/app/cash`, `/app/reports`, `/app/customers`, `/app/users`, `/app/fiscal`, `/app/settings`, `/app/settings/incidents`, `/app/settings/integrations`, `/app/settings/printers`, `/app/settings/subscription`.
 
-### Rotas de Auth
-- `/login`
-- `/register`
+## Portal da plataforma (`/platform`)
 
-### Rotas de API
-- `src/routes/api/*`
+Layout em `src/routes/_authed/platform.jsx`; páginas:
 
-## Rotas Quebradas Identificadas
+`/platform`, `/platform/dashboard`, `/platform/organizations`, `/platform/subscriptions`, `/platform/plans`, `/platform/modules`, `/platform/addons`, `/platform/invoices`, `/platform/vendors`, `/platform/incidents`, `/platform/audit`.
 
-**CRÍTICO:**
-- `src/routes/r.$slug.jsx` → import de `MenuPage` inexistente
-  - Deve ser `src/routes/menu.$token.jsx`
+## Cardápios e pedidos públicos
 
-## Outras Problemas de Rotas
+- `src/routes/r.$slug.jsx` — cardápio público por slug.
+- `src/routes/menu.$token.jsx` — cardápio/mesa por token.
+- `src/routes/pedido.$token.jsx` — acompanhamento público de pedido.
+- `src/routes/painel.jsx` — painel operacional público.
 
-- `src/routes/menu.$token.jsx` → import de `MenuPage` (deve ser local)
-- `src/routes/_authed/app.products2.jsx` → cópia de products (duplicata)
+## API
 
-**Total de rotas auditadas:** 42
-**Rotas quebradas:** 2 (crítico)
+- `src/routes/api/auth.$action.js`
+- `src/routes/api/connecttef.$action.js`
+- `src/routes/api/dashboard.stats.js`
+- `src/routes/api/entities.$entity.js`
+- `src/routes/api/integrations.$provider.js` — inclui o webhook iFood em `/api/integrations/ifood`.
+- `src/routes/api/stock.adjust.js`
+- `src/routes/api/resend.$action.js`
+
+## Observação de manutenção
+
+O mapa antigo citava nomes como `app.qrmenu.jsx`, `app.kds.jsx`, `app.kitchen.jsx` e `app.portal.jsx`, que não correspondem aos arquivos atuais. O inventário acima foi reconstruído da listagem de `src/routes/` em 2026-12-15.

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ErrorState, EmptyState, LoadingState } from "@/components/common/QueryFeedback";
 
 export const Route = createFileRoute("/_authed/platform/plans")({
   component: PlansPage,
@@ -40,7 +41,7 @@ function PlansPage() {
   const [saving, setSaving] = useState(false);
   const savePlan = useServerFn(savePlatformPlan);
 
-  const { data: plans = [] } = useQuery({
+  const { data: plans = [], isPending, isError, error, refetch } = useQuery({
     queryKey: ["plans"],
     queryFn: () => mesaApi.entities.Plan.list({ sort: "sort_order" }),
   });
@@ -122,7 +123,7 @@ function PlansPage() {
         }
       />
 
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      {isError ? <ErrorState title="Não foi possível carregar os planos." message={error?.message} onRetry={refetch} /> : isPending ? <LoadingState label="Carregando planos…" /> : plans.length === 0 ? <EmptyState title="Nenhum plano cadastrado" description="Crie um plano para começar a oferecer assinaturas aos clientes." action={<Button onClick={() => { setEditing(null); setForm(empty); setOpen(true); }}><Plus className="mr-2 h-4 w-4" />Criar primeiro plano</Button>} /> : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {plans.map((plan) => (
           <article key={plan.id} className="rounded-xl border border-border bg-card p-4">
             <div className="flex items-start justify-between">
@@ -157,6 +158,7 @@ function PlansPage() {
           </article>
         ))}
       </div>
+      }
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">

@@ -10,6 +10,7 @@ import PageHeader from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import AddonGroupDialog from "@/components/products/AddonGroupDialog";
+import { ErrorState, LoadingState } from "@/components/common/QueryFeedback";
 
 export const Route = createFileRoute("/_authed/app/categories")({
   component: CategoriesPage,
@@ -25,7 +26,7 @@ function CategoriesPage() {
   const [addonOpen, setAddonOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState(null);
 
-  const { data } = useQuery({
+  const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: ["catalog", establishmentId],
     enabled: Boolean(establishmentId),
     queryFn: async () => {
@@ -38,6 +39,9 @@ function CategoriesPage() {
   });
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["catalog"] });
+
+  if (isError) return <div><PageHeader eyebrow="Catálogo" title="Categorias e adicionais" description="Organize os produtos e as opções disponíveis no cardápio." /><ErrorState title="Não foi possível carregar o catálogo." message={error?.message} onRetry={refetch} /></div>;
+  if (isPending) return <div><PageHeader eyebrow="Catálogo" title="Categorias e adicionais" description="Organize os produtos e as opções disponíveis no cardápio." /><LoadingState label="Carregando categorias e adicionais…" /></div>;
 
   const addCategory = async () => {
     if (!newCategory.trim()) return;

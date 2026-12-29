@@ -2,6 +2,8 @@
 
 # Plano de Execução — MesaOS Fase 04 — Etapa 1
 
+> **Documento histórico (2026-11-29), não é o estado atual do projeto.** As tarefas e critérios abaixo descrevem um plano daquela etapa e não foram revalidados nesta atualização. Consulte [`MAPA_DE_MODULOS.md`](MAPA_DE_MODULOS.md), [`RELATORIO_GERAL.md`](RELATORIO_GERAL.md) e [`INVENTARIO_DE_PROBLEMAS.md`](INVENTARIO_DE_PROBLEMAS.md) para o retrato atual documentado.
+
 **Repositório:** https://github.com/iagorenan/Bar.2.0  
 **Data:** 2026-11-29  
 **Status:** Etapa 1 iniciada (autorização para ajuste de estrutura)

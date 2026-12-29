@@ -7,6 +7,9 @@ import { brl, formatDateTime, methodLabel, paymentStatus, channelLabel } from "@
 import PageHeader from "@/components/common/PageHeader";
 import StatusPill from "@/components/common/StatusPill";
 import ReceivePaymentDialog from "@/components/payments/ReceivePaymentDialog";
+import { ErrorState, LoadingState } from "@/components/common/QueryFeedback";
+import StatCard from "@/components/common/StatCard";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authed/app/payments")({
   component: PaymentsPage,
@@ -17,6 +20,8 @@ const paymentTone = {
   PAID: "bg-emerald-50 text-emerald-700 border-emerald-200",
   PENDING: "bg-amber-50 text-amber-700 border-amber-200",
   FAILED: "bg-rose-50 text-rose-700 border-rose-200",
+  REFUNDED: "bg-slate-100 text-slate-700 border-slate-200",
+  REFUND_REQUIRED: "bg-amber-50 text-amber-800 border-amber-200",
 };
 
 function PaymentsPage() {
@@ -25,7 +30,7 @@ function PaymentsPage() {
   const queryClient = useQueryClient();
   const [target, setTarget] = useState(null);
 
-  const { data } = useQuery({
+  const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: ["payments", establishmentId],
     enabled: Boolean(establishmentId),
     refetchInterval: 20000,
@@ -45,12 +50,28 @@ function PaymentsPage() {
     queryClient.invalidateQueries({ queryKey: ["tables"] });
   };
 
-  const openTabs = (data?.tabs || []).filter(
-    (tab) => Number(tab.subtotal_cents || 0) - Number(tab.paid_cents || 0) > 0,
+  if (isError) return <div><PageHeader eyebrow="Financeiro operacional" title="Pagamentos" description="Acompanhe os recebimentos de comandas e pedidos do estabelecimento." /><ErrorState title="Não foi possível carregar os pagamentos." message={error?.message} onRetry={refetch} /></div>;
+  if (isPending) return <div><PageHeader eyebrow="Financeiro operacional" title="Pagamentos" description="Acompanhe os recebimentos de comandas e pedidos do estabelecimento." /><LoadingState label="Carregando pedidos e pagamentos…" /></div>;
+
+  const allOrders = data?.orders || [];
+  const activeOrders = allOrders.filter((order) => order.status !== "CANCELLED");
+  const openTabs = (data?.tabs || []).map((tab) => {
+    const tabOrders = allOrders.filter((order) => order.tab_id === tab.id);
+    const activeTabOrders = tabOrders.filter((order) => order.status !== "CANCELLED");
+    const subtotalCents = tabOrders.length
+      ? activeTabOrders.reduce((total, order) => total + Number(order.total_cents || 0), 0)
+      : Number(tab.subtotal_cents || 0);
+    const paidCents = tabOrders.length
+      ? activeTabOrders.reduce((total, order) => total + Number(order.paid_cents || 0), 0)
+      : Number(tab.paid_cents || 0);
+    return { ...tab, subtotal_cents: subtotalCents, paid_cents: paidCents, due_cents: Math.max(0, subtotalCents - paidCents) };
+  }).filter((tab) => tab.due_cents > 0);
+  const unpaidOrders = activeOrders.filter(
+    (order) => !["PAID", "REFUNDED", "REFUND_REQUIRED", "CANCELLED"].includes(order.payment_status) && !order.tab_id,
   );
-  const unpaidOrders = (data?.orders || []).filter(
-    (order) => !["PAID", "REFUNDED"].includes(order.payment_status) && !order.tab_id && order.status !== "CANCELLED",
-  );
+  const totalDueCents = openTabs.reduce((total, tab) => total + tab.due_cents, 0)
+    + unpaidOrders.reduce((total, order) => total + Math.max(0, Number(order.total_cents || 0) - Number(order.paid_cents || 0)), 0);
+  const paidPayments = (data?.payments || []).filter((payment) => payment.status === "PAID");
 
   return (
     <div>
@@ -59,6 +80,13 @@ function PaymentsPage() {
         title="Pagamentos"
         description="Saldo das comandas e dos pedidos. Cada recebimento gera uma transação própria, com operador, modalidade e vínculo com o caixa."
       />
+
+      <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatCard label="Saldo a receber" value={brl(totalDueCents)} hint="Comandas e pedidos ativos" tone="primary" />
+        <StatCard label="Comandas pendentes" value={openTabs.length} hint="Com saldo devedor no salão" />
+        <StatCard label="Pedidos pendentes" value={unpaidOrders.length} hint="Sem incluir pedidos cancelados" />
+        <StatCard label="Recebimentos listados" value={paidPayments.length} hint="Transações confirmadas recentes" />
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-xl border border-border bg-card">
@@ -71,25 +99,24 @@ function PaymentsPage() {
           ) : (
             <ul className="divide-y divide-border/70">
               {openTabs.map((tab) => {
-                const due = Number(tab.subtotal_cents || 0) - Number(tab.paid_cents || 0);
+                const due = tab.due_cents;
                 return (
-                  <li key={tab.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                    <div>
+                  <li key={tab.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
                       <p className="text-[13px] font-medium">{tab.table_label ? `Mesa ${tab.table_label}` : tab.code}</p>
                       <p className="text-[11px] text-muted-foreground">
                         consumo {brl(tab.subtotal_cents)} · pago {brl(tab.paid_cents)}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-between gap-2 sm:justify-end">
                       <span className="num text-[13px] text-primary">{brl(due)}</span>
-                      <button
+                      <Button type="button" size="sm" variant="outline"
                         onClick={() =>
                           setTarget({ type: "tab", id: tab.id, label: tab.table_label ? `mesa ${tab.table_label}` : tab.code, dueCents: due })
                         }
-                        className="rounded-full border border-border px-3 py-1 text-[11px] hover:bg-secondary"
                       >
-                        receber
-                      </button>
+                        Receber
+                      </Button>
                     </div>
                   </li>
                 );
@@ -108,10 +135,10 @@ function PaymentsPage() {
           ) : (
             <ul className="divide-y divide-border/70">
               {unpaidOrders.slice(0, 12).map((order) => {
-                const due = Number(order.total_cents || 0) - Number(order.paid_cents || 0);
+                const due = Math.max(0, Number(order.total_cents || 0) - Number(order.paid_cents || 0));
                 return (
-                  <li key={order.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                    <div>
+                  <li key={order.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
                       <p className="text-[13px] font-medium">
                         {order.code} · {channelLabel[order.channel]}
                       </p>
@@ -119,15 +146,13 @@ function PaymentsPage() {
                         {order.customer_name || "sem identificação"} · {order.delivery_type === "delivery" ? "entrega" : "retirada"}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <StatusPill map={paymentStatus} value={order.payment_status} />
-                      <span className="num text-[13px]">{brl(due)}</span>
-                      <button
+                    <div className="flex items-center justify-between gap-2 sm:justify-end">
+                      <div className="flex min-w-0 items-center gap-2"><StatusPill map={paymentStatus} value={order.payment_status} /><span className="num shrink-0 text-[13px]">{brl(due)}</span></div>
+                      <Button type="button" size="sm" variant="outline"
                         onClick={() => setTarget({ type: "order", id: order.id, label: `pedido ${order.code}`, dueCents: due })}
-                        className="rounded-full border border-border px-3 py-1 text-[11px] hover:bg-secondary"
                       >
-                        receber
-                      </button>
+                        Receber
+                      </Button>
                     </div>
                   </li>
                 );
@@ -146,7 +171,7 @@ function PaymentsPage() {
           <p className="px-4 py-8 text-center text-[12.5px] text-muted-foreground">Nenhum recebimento registrado ainda.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left">
+            <table className="w-full min-w-[600px] text-left">
               <thead>
                 <tr className="border-b border-border text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
                   <th className="px-4 py-2 font-normal">Quando</th>
@@ -163,7 +188,7 @@ function PaymentsPage() {
                     <td className="px-4 py-2.5">{methodLabel[payment.method] || payment.method}</td>
                     <td className="px-4 py-2.5 text-muted-foreground">{payment.received_by || "—"}</td>
                     <td className="px-4 py-2.5">
-                      <StatusPill map={{ PAID: { label: "Confirmado", tone: paymentTone.PAID }, PENDING: { label: "Pendente", tone: paymentTone.PENDING } }} value={payment.status} />
+                        <StatusPill map={{ PAID: { label: "Confirmado", tone: paymentTone.PAID }, PENDING: { label: "Pendente", tone: paymentTone.PENDING }, REFUNDED: { label: "Estornado", tone: paymentTone.REFUNDED }, REFUND_REQUIRED: { label: "Devolução pendente", tone: paymentTone.REFUND_REQUIRED }, FAILED: { label: "Falhou", tone: paymentTone.FAILED } }} value={payment.status} />
                     </td>
                     <td className="num px-4 py-2.5 text-right">{brl(payment.amount_cents)}</td>
                   </tr>

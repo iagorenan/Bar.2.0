@@ -105,6 +105,8 @@ async function handle({ request, params }) {
         register: z.object({ email: z.string().email().max(120), password: z.string().min(12).max(200), full_name: z.string().trim().max(120).optional() }).strict(),
         "forgot-password": z.object({ email: z.string().email().max(120) }).strict(),
         "reset-password": z.object({ resetToken: z.string().regex(/^[a-f0-9]{64}$/i), newPassword: z.string().min(12).max(200) }).strict(),
+        "change-password": z.object({ newPassword: z.string().min(12).max(200) }).strict(),
+        "mfa-verify": z.object({ code: z.string().length(6).regex(/^\d+$/) }).strict(),
         logout: z.object({}).strict(),
       };
       const schema = schemas[action];
@@ -164,9 +166,17 @@ async function handle({ request, params }) {
         const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
         const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
         await getPool().query("INSERT INTO mesa_password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)", [tokenHash, account.id, expiresAt]);
-        const baseUrl = process.env.PUBLIC_APP_URL || new URL(request.url).origin;
+        const configuredBaseUrl = process.env.PUBLIC_APP_URL?.trim();
+        const requestOrigin = new URL(request.url).origin;
+        const configuredUrl = configuredBaseUrl ? new URL(configuredBaseUrl) : null;
+        const configuredHost = configuredUrl?.hostname.toLowerCase();
+        const configuredIsLocal = configuredHost === "localhost" || configuredHost === "127.0.0.1" || configuredHost === "::1";
+        const baseUrl = configuredUrl && !(process.env.NODE_ENV === "production" && configuredIsLocal) ? configuredUrl.origin : requestOrigin;
         const resetUrl = `${baseUrl}/reset-password?token=${rawToken}`;
-        await sendResendEmail({ to: email, subject: "Redefinição de senha · MesaOS", html: `<p>Recebemos uma solicitação para redefinir sua senha.</p><p><a href="${resetUrl}">Redefinir senha</a></p><p>O link expira em 30 minutos.</p>`, text: `Redefina sua senha: ${resetUrl}` }).catch(() => {});
+        await sendResendEmail({ to: email, subject: "Redefinição de senha · MesaOS", html: `<p>Recebemos uma solicitação para redefinir sua senha.</p><p><a href="${resetUrl}">Redefinir senha</a></p><p>O link expira em 30 minutos.</p>`, text: `Redefina sua senha: ${resetUrl}` }).catch(async (error) => {
+          console.error("Falha ao enviar e-mail de redefinição pelo Resend:", error.message);
+          await getPool().query("DELETE FROM mesa_password_resets WHERE token_hash = ? AND used_at IS NULL", [tokenHash]).catch(() => {});
+        });
       }
       return json({ ok: true, message: "Se o e-mail estiver cadastrado, enviaremos um link de redefinição." });
     }
@@ -178,7 +188,23 @@ async function handle({ request, params }) {
         const [rows] = await connection.query("SELECT user_id FROM mesa_password_resets WHERE token_hash = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP(3) LIMIT 1 FOR UPDATE", [tokenHash]);
         if (!rows.length) { await connection.rollback(); return json({ error: "Token invalido ou expirado." }, 400); }
         const passwordHash = await hashPassword(body.newPassword);
-        await connection.query("UPDATE mesa_records SET data = JSON_SET(data, '$.password_hash', ?) WHERE id = ? AND entity_type = 'User'", [passwordHash, rows[0].user_id]);
+        const tx = createEntityClient({ executor: connection });
+        const account = await tx.entities.User.get(rows[0].user_id);
+        const patch = { password_hash: passwordHash, must_change_password: false };
+        if (account.status === "invited" && account.invited_organization_id && account.invited_establishment_id && account.invited_staff_role) {
+          Object.assign(patch, {
+            organization_id: account.invited_organization_id,
+            establishment_id: account.invited_establishment_id,
+            staff_role: account.invited_staff_role,
+            status: "active",
+          });
+          delete account.invited_organization_id;
+          delete account.invited_establishment_id;
+          delete account.invited_staff_role;
+          await tx.entities.User.update(account.id, { ...patch, invited_organization_id: null, invited_establishment_id: null, invited_staff_role: null });
+        } else {
+          await tx.entities.User.update(account.id, patch);
+        }
         await connection.query("UPDATE mesa_password_resets SET used_at = UTC_TIMESTAMP(3) WHERE token_hash = ?", [tokenHash]);
         await connection.query("DELETE FROM mesa_sessions WHERE user_id = ?", [rows[0].user_id]);
         await connection.commit();
@@ -187,6 +213,13 @@ async function handle({ request, params }) {
         throw error;
       } finally { connection.release(); }
       return json({ ok: true });
+    }
+    if (action === "change-password" && method === "POST") {
+      const account = await findUserFromRequest(request);
+      if (!account) return json({ error: "Sessão inválida." }, 401);
+      const passwordHash = await hashPassword(body.newPassword);
+      await getPool().query("UPDATE mesa_records SET data = JSON_SET(data, '$.password_hash', ?, '$.must_change_password', false, '$.updated_date', ?) WHERE id = ? AND entity_type = 'User'", [passwordHash, stamp(), account.id]);
+      return json({ ok: true, user: stripPassword({ ...account, must_change_password: false }) });
     }
     if (action === "mfa-verify" && method === "POST") {
       const mfaToken = request.headers.get("cookie")?.split(";").map((part) => part.trim()).find((part) => part.startsWith("mesaos_mfa_pending="))?.slice("mesaos_mfa_pending=".length);

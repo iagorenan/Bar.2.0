@@ -1,9 +1,9 @@
 ﻿import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Plus } from "lucide-react";
+import { Plus, RefreshCw, Search } from "lucide-react";
 import { mesaApi } from "@/lib/client";
 import { createClientOrganization, createEstablishment, deleteOrganization, setOrganizationStatus, updateOrganization } from "@/lib/server/platform";
 import { saveOrganizationConnectTef, fetchOrganizationConnectTef } from "@/lib/server/connecttef-platform";
@@ -14,6 +14,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ErrorState, LoadingState } from "@/components/common/QueryFeedback";
+import StatCard from "@/components/common/StatCard";
 
 export const Route = createFileRoute("/_authed/platform/organizations")({
   component: OrganizationsPage,
@@ -40,8 +42,9 @@ function OrganizationsPage() {
   const [establishmentForm, setEstablishmentForm] = useState(emptyEstablishmentForm);
   const [saving, setSaving] = useState(false);
   const [savingEstablishment, setSavingEstablishment] = useState(false);
+  const [search, setSearch] = useState("");
 
-  const { data } = useQuery({
+  const { data, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: ["platform-organizations"],
     queryFn: async () => {
       const [organizations, subscriptions, establishments, plans] = await Promise.all([
@@ -55,6 +58,11 @@ function OrganizationsPage() {
   });
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["platform-organizations"] });
+  const organizations = data?.organizations || [];
+  const visibleOrganizations = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase("pt-BR");
+    return organizations.filter((organization) => !term || `${organization.legal_name || ""} ${organization.email || ""} ${organization.document || ""}`.toLocaleLowerCase("pt-BR").includes(term));
+  }, [organizations, search]);
   const subFor = (organizationId) => (data?.subscriptions || []).find((s) => s.organization_id === organizationId);
   const establishmentsFor = (organizationId) => (data?.establishments || []).filter((e) => e.organization_id === organizationId);
 
@@ -142,6 +150,7 @@ function OrganizationsPage() {
         description="Cada organização é um cliente contratante, com seus estabelecimentos, usuários e assinatura isolados."
         action={
           <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" size="icon" aria-label="Atualizar organizações" title="Atualizar" onClick={() => refetch()} disabled={isFetching}><RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /></Button>
             <Button variant="outline" className="rounded-full" onClick={() => setEstablishmentOpen(true)}>
               <Plus className="mr-1 h-4 w-4" /> Novo estabelecimento
             </Button>
@@ -152,9 +161,12 @@ function OrganizationsPage() {
         }
       />
 
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
+      {!isError && !isPending && <div className="mb-4 grid gap-3 sm:grid-cols-2"><StatCard label="Clientes ativos" value={organizations.filter((item) => item.status === "active").length} hint={`${organizations.length} organizações cadastradas`} /><StatCard label="Estabelecimentos" value={data?.establishments?.length || 0} hint="Unidades vinculadas aos clientes" tone="primary" /></div>}
+
+      {isError ? <ErrorState title="Não foi possível carregar as organizações." message={error?.message} onRetry={refetch} /> : isPending ? <LoadingState label="Carregando organizações, planos e estabelecimentos…" /> : <div className="overflow-hidden rounded-xl border border-border/70 bg-card">
+        <div className="border-b border-border/70 p-4"><label className="relative block min-w-0 sm:ml-auto sm:max-w-sm"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar razão social, e-mail ou documento" className="pl-9" aria-label="Buscar organizações" /></label></div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left">
+          <table className="w-full min-w-[900px] text-left">
             <thead>
               <tr className="border-b border-border text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
                 <th className="px-4 py-2.5 font-normal">Cliente</th>
@@ -166,7 +178,7 @@ function OrganizationsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/70">
-              {(data?.organizations || []).map((organization) => {
+              {visibleOrganizations.map((organization) => {
                 const subscription = subFor(organization.id);
                 const establishments = establishmentsFor(organization.id);
                 return (
@@ -246,10 +258,10 @@ function OrganizationsPage() {
             </tbody>
           </table>
         </div>
-        {(data?.organizations || []).length === 0 && (
-          <p className="px-4 py-10 text-center text-[12.5px] text-muted-foreground">Nenhum cliente cadastrado ainda.</p>
+        {visibleOrganizations.length === 0 && (
+          <p className="px-4 py-10 text-center text-[12.5px] text-muted-foreground">{organizations.length ? "Nenhuma organização corresponde à busca." : "Nenhum cliente cadastrado ainda."}</p>
         )}
-      </div>
+      </div>}
 
       <Dialog open={Boolean(organizationEdit.id)} onOpenChange={(open) => !open && setOrganizationEdit(emptyOrganizationEdit)}>
         <DialogContent className="max-w-lg">

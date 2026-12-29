@@ -4,10 +4,14 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { buildOrderLines, cleanLines, commitStock, orderCode, restoreStock, tabCode } from "@/lib/order-core";
 import { slugify } from "@/lib/format";
-import { withTransaction } from "@/lib/db.server";
-import { requireTenantAccess, assertTenantLimit } from "@/lib/server/entitlements";
+import { getPool, hashPassword, withTransaction } from "@/lib/db.server";
+import { requireTenantAccess } from "@/lib/server/entitlements";
+import { assertTenantLimitInTransaction } from "@/lib/server/entitlements.server";
 import { getEffectivePermissions, requirePermission } from "@/lib/server/authorization";
 import { registerSmartPosTerminal } from "@/lib/server/terminals";
+import { sendResendEmail } from "@/lib/server/resend";
+import { getIfoodCredentials } from "@/lib/server/ifood-credentials";
+import { ifoodRequest } from "@/lib/server/ifood-api.server";
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const DAY = 86400000;
@@ -38,27 +42,86 @@ const requireWorkspace = (ctx) => {
   if (!ctx.organizationId || !ctx.establishmentId) throw fail("Usuário sem estabelecimento ativo.", 403);
 };
 
+export const listEstablishmentWaiters = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    const service = context.getDatabase();
+    const ctx = await memberContext(service, context.user.id, "tables");
+    await requirePermission(service, ctx.me, "tables.view");
+    const users = await service.entities.User.filter({ organization_id: ctx.organizationId, establishment_id: ctx.establishmentId, staff_role: "WAITER", status: "active" });
+    return users.map((waiter) => ({ id: waiter.id, name: waiter.full_name || waiter.email, email: waiter.email }));
+  });
+
 export const createDiningTable = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({
     label: z.string().trim().min(1).max(40),
     seats: z.number().int().min(1).max(100).default(4),
+    waiterId: z.string().trim().min(1).max(64),
   }))
   .handler(async ({ data, context }) => {
     const service = context.getDatabase();
     const ctx = await memberContext(service, context.user.id, "tables");
     await requirePermission(service, ctx.me, "tables.create");
-    if (!ctx.organizationId || !ctx.establishmentId) throw fail("Seu usuário ainda não está vinculado a um estabelecimento.", 403);
-    const table = await service.entities.DiningTable.create({
+     if (!ctx.organizationId || !ctx.establishmentId) throw fail("Seu usuário ainda não está vinculado a um estabelecimento.", 403);
+     const waiter = await service.entities.User.get(data.waiterId);
+     if (!waiter || waiter.organization_id !== ctx.organizationId || waiter.establishment_id !== ctx.establishmentId || waiter.staff_role !== "WAITER" || waiter.status !== "active") throw fail("Garçom inválido ou fora do estabelecimento.", 400);
+     const table = await service.entities.DiningTable.create({
       organization_id: ctx.organizationId,
       establishment_id: ctx.establishmentId,
       label: data.label,
-      seats: data.seats,
-      status: "free",
+       seats: data.seats,
+       waiter_id: waiter.id,
+       waiter_name: waiter.full_name || waiter.email,
+       status: "free",
       qr_token: crypto.randomUUID().replace(/-/g, ""),
       qr_revoked: false,
     });
     return table;
+  });
+
+export const updateDiningTable = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({
+    tableId: z.string().trim().min(1).max(64),
+    label: z.string().trim().min(1).max(40),
+    seats: z.number().int().min(1).max(100),
+    waiterId: z.string().trim().max(64).optional().default(""),
+  }))
+  .handler(async ({ data, context }) => {
+    const db = context.getDatabase();
+    const ctx = await memberContext(db, context.user.id, "tables");
+    requireWorkspace(ctx);
+    await requirePermission(db, ctx.me, "tables.update");
+
+    return withTransaction(async (tx) => {
+      const table = await tx.entities.DiningTable.get(data.tableId);
+      if (!table || table.organization_id !== ctx.organizationId || table.establishment_id !== ctx.establishmentId) throw fail("Mesa não encontrada neste estabelecimento.", 404);
+
+      const tables = await tx.entities.DiningTable.filter({ organization_id: ctx.organizationId, establishment_id: ctx.establishmentId });
+      const duplicate = tables.some((item) => item.id !== table.id && String(item.label || "").trim().toLocaleLowerCase("pt-BR") === data.label.toLocaleLowerCase("pt-BR"));
+      if (duplicate) throw fail("Já existe uma mesa com essa identificação.", 409);
+
+      let waiter = null;
+      if (data.waiterId) {
+        waiter = await tx.entities.User.get(data.waiterId);
+        if (!waiter || waiter.organization_id !== ctx.organizationId || waiter.establishment_id !== ctx.establishmentId || waiter.staff_role !== "WAITER" || waiter.status !== "active") throw fail("Garçom inválido ou fora do estabelecimento.", 400);
+      }
+
+      const updated = await tx.entities.DiningTable.update(table.id, {
+        label: data.label,
+        seats: data.seats,
+        waiter_id: waiter?.id || "",
+        waiter_name: waiter ? waiter.full_name || waiter.email : "",
+      });
+
+      if (table.label !== data.label) {
+        const openTabs = await tx.entities.Tab.filter({ table_id: table.id, status: "open" });
+        for (const tab of openTabs) await tx.entities.Tab.update(tab.id, { table_label: data.label });
+      }
+
+      return updated;
+    });
   });
 
 export const deleteDiningTable = createServerFn({ method: "POST" })
@@ -90,6 +153,68 @@ export const regenerateDiningTableQr = createServerFn({ method: "POST" })
     if (table.organization_id !== ctx.organizationId || table.establishment_id !== ctx.establishmentId) throw fail("Mesa de outro estabelecimento.", 403);
     const updated = await db.entities.DiningTable.update(table.id, { qr_token: crypto.randomUUID().replace(/-/g, ""), qr_revoked: false });
     return { qr_token: updated.qr_token };
+  });
+
+export const createWorkspaceEstablishment = createServerFn({ method: "POST" })
+  .validator(z.object({
+    name: z.string().trim().min(2).max(120),
+    city: z.string().trim().max(80).optional(),
+    phone: z.string().trim().max(30).optional(),
+  }))
+  .middleware([requireUser])
+  .handler(async ({ data, context }) => {
+    const db = context.getDatabase();
+    const ctx = await memberContext(db, context.user.id);
+    requireWorkspace(ctx);
+    await requirePermission(db, ctx.me, "workspace.manage");
+
+    return withTransaction(async (tx, connection) => {
+      await assertTenantLimitInTransaction(tx, connection, ctx.organizationId, "establishment_limit", 1);
+      const base = slugify(data.name) || "restaurante";
+      let slug = base;
+      let attempt = 1;
+      while ((await tx.entities.Establishment.filter({ slug })).length > 0) slug = `${base}-${attempt++}`;
+
+      const establishment = await tx.entities.Establishment.create({
+        organization_id: ctx.organizationId,
+        name: data.name,
+        slug,
+        city: data.city || "",
+        phone: data.phone || "",
+        description: "",
+        primary_color: "#BC4A22",
+        is_open: true,
+        status: "active",
+        storefront_enabled: true,
+        delivery_enabled: true,
+        pickup_enabled: true,
+        qr_menu_enabled: true,
+        delivery_fee_cents: 0,
+        minimum_order_cents: 0,
+        estimated_delivery_minutes: 40,
+        delivery_zones: [],
+        payment_cash_enabled: true,
+        payment_card_enabled: true,
+        payment_pix_enabled: true,
+      });
+      await tx.entities.Category.create({
+        organization_id: ctx.organizationId,
+        establishment_id: establishment.id,
+        name: "Geral",
+        sort_order: 0,
+        active: true,
+      });
+      await tx.entities.PlatformAuditLog.create({
+        organization_id: ctx.organizationId,
+        actor_email: ctx.me.email,
+        actor_id: ctx.me.id,
+        action: "ESTABLISHMENT_CREATED",
+        resource_type: "Establishment",
+        resource_id: establishment.id,
+        metadata: `Estabelecimento ${data.name} cadastrado pela organização`,
+      });
+      return establishment;
+    });
   });
 
 export const provisionWorkspace = createServerFn({ method: "POST" })
@@ -152,16 +277,40 @@ export const inviteStaff = createServerFn({ method: "POST" })
     if (data.staffRole === "CLIENT_ADMIN" && !["CLIENT_OWNER", "CLIENT_ADMIN"].includes(ctx.staffRole))
       throw fail("Somente o dono ou administrador pode conceder o perfil de administrador.", 403);
 
-    return withTransaction(async (tx) => {
+    const result = await withTransaction(async (tx, connection) => {
       await tx.entities.Organization.get(ctx.organizationId);
       const users = await tx.entities.User.filter({ email: data.email.toLowerCase() }, { limit: 1 });
       const invited = users[0];
-      if (!invited) throw fail("A pessoa precisa criar uma conta antes de ser vinculada. Convites por e-mail ainda nao estao configurados.", 409);
+      if (!invited) {
+        await assertTenantLimitInTransaction(tx, connection, ctx.organizationId, "user_limit", 1);
+        const rawToken = crypto.randomBytes(32).toString("hex");
+        const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+        const created = await tx.entities.User.create({
+          id: crypto.randomUUID(), email: data.email.toLowerCase(), full_name: data.email.split("@")[0], role: "user",
+          staff_role: data.staffRole, organization_id: ctx.organizationId, establishment_id: ctx.establishmentId, status: "invited", must_change_password: true,
+          invited_organization_id: ctx.organizationId, invited_establishment_id: ctx.establishmentId,
+          invited_staff_role: data.staffRole, password_hash: await hashPassword(crypto.randomBytes(32).toString("hex")),
+        });
+        const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+        await connection.query("INSERT INTO mesa_password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)", [tokenHash, created.id, expiresAt]);
+        return { ok: true, invitation: { userId: created.id, email: created.email, rawToken } };
+      }
       if (invited.role === "admin") throw fail("Uma conta da equipe MesaOS nao pode ser atribuida a equipe do restaurante.", 409);
+      if (invited.status === "invited") {
+        const rawToken = crypto.randomBytes(32).toString("hex");
+        const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+        await tx.entities.User.update(invited.id, {
+          invited_organization_id: ctx.organizationId, invited_establishment_id: ctx.establishmentId,
+          invited_staff_role: data.staffRole, staff_role: data.staffRole,
+        });
+        const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+        await connection.query("DELETE FROM mesa_password_resets WHERE user_id = ? AND used_at IS NULL", [invited.id]);
+        await connection.query("INSERT INTO mesa_password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)", [tokenHash, invited.id, expiresAt]);
+        return { ok: true, invitation: { userId: invited.id, email: invited.email, rawToken } };
+      }
       if (invited.organization_id && invited.organization_id !== ctx.organizationId)
         throw fail("Este e-mail ja esta vinculado a outra organizacao.", 409);
-      const members = await tx.entities.User.filter({ organization_id: ctx.organizationId });
-      if (!invited.organization_id) await assertTenantLimit(tx, ctx.organizationId, "user_limit", members.length + 1);
+      if (!invited.organization_id) await assertTenantLimitInTransaction(tx, connection, ctx.organizationId, "user_limit", 1);
       await tx.entities.User.update(invited.id, {
         organization_id: ctx.organizationId,
         establishment_id: ctx.establishmentId,
@@ -169,6 +318,24 @@ export const inviteStaff = createServerFn({ method: "POST" })
       });
       return { ok: true, assigned: true };
     });
+    if (result.invitation) {
+      const baseUrl = (process.env.PUBLIC_APP_URL || "https://mesasos.com.br").replace(/\/$/, "");
+      const acceptUrl = `${baseUrl}/reset-password?token=${result.invitation.rawToken}`;
+      try {
+        await sendResendEmail({
+          to: result.invitation.email,
+          subject: "Convite para acessar o MesaOS",
+          html: `<p>Você foi convidado para acessar a equipe do estabelecimento.</p><p><a href="${acceptUrl}">Definir senha e aceitar convite</a></p><p>O link expira em 30 minutos.</p>`,
+          text: `Você foi convidado para acessar a equipe do estabelecimento. Defina sua senha e aceite o convite: ${acceptUrl}. O link expira em 30 minutos.`,
+          tags: ["staff-invitation"],
+        });
+      } catch (error) {
+        await getPool().query("DELETE FROM mesa_records WHERE id = ? AND entity_type = 'User' AND JSON_UNQUOTE(JSON_EXTRACT(data, '$.status')) = 'invited'", [result.invitation.userId]).catch(() => {});
+        throw fail(error.message || "Não foi possível enviar o convite por e-mail.", error.status || 502);
+      }
+      return { ok: true, invited: true };
+    }
+    return result;
   });
 
 export const updateOperationalOrder = createServerFn({ method: "POST" })
@@ -179,23 +346,64 @@ export const updateOperationalOrder = createServerFn({ method: "POST" })
     const ctx = await memberContext(db, context.user.id, "pos");
     await requirePermission(db, ctx.me, "orders.update");
     requireWorkspace(ctx);
+    const current = await db.entities.Order.get(data.id).catch(() => null);
+    if (!current || current.organization_id !== ctx.organizationId || current.establishment_id !== ctx.establishmentId) throw fail("Pedido não encontrado.", 404);
+    const transitions = { CONFIRMED: ["PREPARING", "CANCELLED"], PREPARING: ["READY", "CANCELLED"], READY: ["DELIVERED", "COMPLETED", "CANCELLED"], DELIVERED: ["COMPLETED"], PENDING: ["CONFIRMED", "CANCELLED"] };
+    if (current.status !== data.status && !(transitions[current.status] || []).includes(data.status)) throw fail("Essa alteração de situação não é permitida.");
+    if (current.external_provider === "ifood" && current.status !== data.status) {
+      if (data.status === "CANCELLED") throw fail("Pedidos do iFood precisam ser cancelados pelo fluxo de motivos da integração.", 409);
+      const integrations = await db.entities.DeliveryIntegration.filter({ organization_id: ctx.organizationId, establishment_id: ctx.establishmentId, provider_key: "ifood", external_account_ref: current.external_merchant_id || "", status: "configured" }, { limit: 1 });
+      const integration = integrations[0] || (await db.entities.DeliveryIntegration.filter({ organization_id: ctx.organizationId, establishment_id: ctx.establishmentId, provider_key: "ifood", status: "configured" }, { limit: 1 }))[0];
+      if (!integration) throw fail("A integração iFood deste estabelecimento não está conectada.", 409);
+      const base = `/order/v1.0/orders/${encodeURIComponent(current.external_order_id)}`;
+      if (data.status === "CONFIRMED" && current.status === "PENDING") await ifoodRequest(`${base}/confirm`, { method: "POST" }, integration.client_id_ciphertext ? getIfoodCredentials(integration) : undefined);
+      if (data.status === "PREPARING" && current.status === "CONFIRMED") await ifoodRequest(`${base}/startPreparation`, { method: "POST" }, integration.client_id_ciphertext ? getIfoodCredentials(integration) : undefined);
+      if (data.status === "READY" && current.status === "PREPARING") await ifoodRequest(`${base}/readyToPickup`, { method: "POST" }, integration.client_id_ciphertext ? getIfoodCredentials(integration) : undefined);
+      if (data.status === "DELIVERED" && current.status === "READY" && /MERCHANT|STORE|RESTAURANT|OWN/i.test(current.external_delivery_by || "")) await ifoodRequest(`${base}/dispatch`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ deliveredBy: "MERCHANT" }) }, integration.client_id_ciphertext ? getIfoodCredentials(integration) : undefined);
+      if (["DELIVERED", "COMPLETED"].includes(data.status) && !/MERCHANT|STORE|RESTAURANT|OWN/i.test(current.external_delivery_by || "")) throw fail("A conclusão deste pedido é confirmada pelos eventos do iFood.", 409);
+    }
     return withTransaction(async (tx) => {
       const order = await tx.entities.Order.get(data.id);
       if (!order || order.organization_id !== ctx.organizationId || order.establishment_id !== ctx.establishmentId) throw fail("Pedido não encontrado.", 404);
-      const transitions = { CONFIRMED: ["PREPARING", "CANCELLED"], PREPARING: ["READY", "CANCELLED"], READY: ["DELIVERED", "COMPLETED", "CANCELLED"], DELIVERED: ["COMPLETED"], PENDING: ["CONFIRMED", "CANCELLED"] };
+      if (order.external_provider === "ifood") {
+        if (data.status === "CANCELLED") throw fail("Pedidos do iFood devem ser cancelados pela integração para sincronizar a decisão com a plataforma.", 409);
+        if (data.status === "DELIVERED" && !/MERCHANT|STORE|RESTAURANT|OWN/i.test(order.external_delivery_by || "")) throw fail("A entrega é controlada pelo iFood; aguarde a confirmação pelos eventos.", 409);
+        if (data.status === "DELIVERED" && ["REQUESTED", "ASSIGNED", "CANCELLATION_REQUESTED"].includes(order.ifood_shipping_status)) throw fail("A entrega está sendo gerenciada pelo Shipping do iFood; aguarde a confirmação.", 409);
+      }
       if (order.status !== data.status && !(transitions[order.status] || []).includes(data.status)) throw fail("Essa alteração de situação não é permitida.");
       if (data.status === "CANCELLED" && order.status !== "CANCELLED") {
+        const refundedAmountCents = Number(order.paid_cents || 0);
         const payments = await tx.entities.Payment.filter({ order_id: order.id, status: "PAID" });
         for (const payment of payments) {
           if (payment.organization_id !== ctx.organizationId || payment.establishment_id !== ctx.establishmentId) continue;
-          await tx.entities.Payment.update(payment.id, { status: "REFUNDED", refunded_at: new Date().toISOString(), refund_reason: "Pedido cancelado" });
+          await tx.entities.Payment.update(payment.id, { status: "REFUND_REQUIRED", refund_requested_at: new Date().toISOString(), refund_reason: "Pedido cancelado; devolução ainda não confirmada pelo provedor" });
           if (payment.cash_session_id) {
             const session = await tx.entities.CashSession.get(payment.cash_session_id).catch(() => null);
             if (session && session.organization_id === ctx.organizationId && session.establishment_id === ctx.establishmentId) await tx.entities.CashSession.update(session.id, { sales_cents: Math.max(0, Number(session.sales_cents || 0) - Number(payment.amount_cents || 0)), cash_sales_cents: Math.max(0, Number(session.cash_sales_cents || 0) - (payment.method === "cash" ? Number(payment.amount_cents || 0) : 0)) });
           }
         }
-        await tx.entities.Order.update(order.id, { payment_status: "REFUNDED", paid_cents: 0 });
+        await tx.entities.Order.update(order.id, { payment_status: refundedAmountCents > 0 ? "REFUND_REQUIRED" : "CANCELLED", paid_cents: 0 });
         await restoreStock(tx, order.items || []);
+        if (order.tab_id) {
+          const tab = await tx.entities.Tab.get(order.tab_id).catch(() => null);
+          if (tab && tab.organization_id === ctx.organizationId && tab.establishment_id === ctx.establishmentId && tab.status === "open") {
+            const subtotalCents = Math.max(0, Number(tab.subtotal_cents || 0) - Number(order.total_cents || 0));
+            const paidCents = Math.max(0, Number(tab.paid_cents || 0) - refundedAmountCents);
+            const remainingOrders = (await tx.entities.Order.filter({ tab_id: tab.id })).filter((item) => item.id !== order.id && item.status !== "CANCELLED");
+            const closeEmpty = remainingOrders.length === 0 && subtotalCents <= paidCents;
+            await tx.entities.Tab.update(tab.id, {
+              subtotal_cents: subtotalCents,
+              paid_cents: paidCents,
+              ...(closeEmpty ? { status: "closed", closed_at: new Date().toISOString(), close_reason: "orders_cancelled" } : {}),
+            });
+            if (closeEmpty && tab.table_id) {
+              const table = await tx.entities.DiningTable.get(tab.table_id).catch(() => null);
+              if (table && table.organization_id === ctx.organizationId && table.establishment_id === ctx.establishmentId) {
+                await tx.entities.DiningTable.update(table.id, { status: "free" });
+              }
+            }
+          }
+        }
       }
       return tx.entities.Order.update(order.id, { status: data.status });
     });
@@ -477,28 +685,32 @@ export const registerPayment = createServerFn({ method: "POST" })
   });
 
 export const switchTable = createServerFn({ method: "POST" })
-  .validator(z.object({ tableId: z.string().max(64), action: z.enum(["free", "reserved", "occupied"]) }))
+  .validator(z.object({ tableId: z.string().max(64), action: z.enum(["free", "reserved", "occupied", "close_empty"]) }))
   .middleware([requireUser])
   .handler(async ({ data, context }) => {
     const service = context.getDatabase();
     const ctx = await memberContext(service, context.user.id, "tables");
     requireWorkspace(ctx);
-    await requirePermission(service, ctx.me, "tables.update");
+    await requirePermission(service, ctx.me, data.action === "close_empty" ? "tables.close" : "tables.update");
     return withTransaction(async (tx) => {
     const table = await tx.entities.DiningTable.get(data.tableId);
     if (!table || table.organization_id !== ctx.organizationId || table.establishment_id !== ctx.establishmentId) throw fail("Mesa de outro estabelecimento.", 403);
-    if (data.action === "free") {
+    if (data.action === "free" || data.action === "close_empty") {
       const openTabs = await tx.entities.Tab.filter({ table_id: table.id, status: "open" });
-      if (openTabs[0])
-        throw fail("Feche a comanda antes de liberar a mesa (registre o pagamento do saldo).");
+      if (openTabs[0]) {
+        const tab = openTabs[0];
+        const balance = Number(tab.subtotal_cents || 0) - Number(tab.paid_cents || 0);
+        if (data.action !== "close_empty" || balance > 0) throw fail("Feche a comanda antes de liberar a mesa (registre o pagamento do saldo).");
+        await tx.entities.Tab.update(tab.id, { status: "closed", closed_at: new Date().toISOString(), close_reason: "empty_table" });
+      }
     }
-    await tx.entities.DiningTable.update(table.id, { status: data.action });
+    await tx.entities.DiningTable.update(table.id, { status: "free" });
     return { ok: true };
     });
   });
 
 export const openCashSession = createServerFn({ method: "POST" })
-  .validator(z.object({ openingCents: z.number().int().min(0).max(100000000) }))
+  .validator(z.object({ openingCents: z.number().int().min(0).max(100000000).default(0), notes: z.string().max(240).optional() }))
   .middleware([requireUser])
   .handler(async ({ data, context }) => {
     const service = context.getDatabase();
@@ -518,13 +730,14 @@ export const openCashSession = createServerFn({ method: "POST" })
       cash_sales_cents: 0,
       opened_by: ctx.me.full_name || ctx.me.email,
       opened_at: new Date().toISOString(),
+      opening_notes: data.notes || "",
     });
     return { id: session.id, alreadyOpen: false };
     });
   });
 
 export const closeCashSession = createServerFn({ method: "POST" })
-  .validator(z.object({ sessionId: z.string().max(64), closingCents: z.number().int().min(0).max(100000000) }))
+  .validator(z.object({ sessionId: z.string().max(64), closingCents: z.number().int().min(0).max(100000000), notes: z.string().max(240).optional() }))
   .middleware([requireUser])
   .handler(async ({ data, context }) => {
     const service = context.getDatabase();
@@ -546,6 +759,7 @@ export const closeCashSession = createServerFn({ method: "POST" })
       expected_cents: expectedLocked,
       closed_by: ctx.me.full_name || ctx.me.email,
       closed_at: new Date().toISOString(),
+      closing_notes: data.notes || "",
     });
     return expectedLocked;
     });

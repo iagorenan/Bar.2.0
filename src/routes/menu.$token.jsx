@@ -5,6 +5,7 @@ import { Bell, ReceiptText, Copy, QrCode } from "lucide-react";
 import { toast } from "sonner";
 import { getMenuSession, createTableOrder, requestService, requestTablePayment } from "@/lib/server/channels";
 import { brl } from "@/lib/format";
+import { isGooglePhotosShareUrl } from "@/lib/image-url";
 import PublicMenu from "@/components/public/PublicMenu";
 import ProductOptionsDialog from "@/components/pos/ProductOptionsDialog";
 import { Button } from "@/components/ui/button";
@@ -31,12 +32,29 @@ function TableMenuPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [clock, setClock] = useState(Date.now());
+  const [clock, setClock] = useState(null);
 
   useEffect(() => {
+    setClock(Date.now());
     const timer = window.setInterval(() => setClock(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    let refreshing = false;
+    const timer = window.setInterval(async () => {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        await router.invalidate();
+      } catch {
+        // Keep the last loaded comanda visible if a refresh fails temporarily.
+      } finally {
+        refreshing = false;
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [router]);
 
   if (!data) {
     return (
@@ -107,9 +125,9 @@ function TableMenuPage() {
   return (
     <main className="min-h-screen bg-background pb-28">
       <header className="border-b border-border bg-card">
-        {establishment.banner_url && <img src={establishment.banner_url} alt="" className="h-36 w-full object-cover sm:h-48" />}
+        {establishment.banner_url && !isGooglePhotosShareUrl(establishment.banner_url) && <img src={establishment.banner_url} alt="" className="h-36 w-full object-cover sm:h-48" />}
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-4">
-          {establishment.logo_url ? (
+          {establishment.logo_url && !isGooglePhotosShareUrl(establishment.logo_url) ? (
             <img src={establishment.logo_url} alt="" className="h-12 w-12 rounded-xl object-cover" />
           ) : (
             <span className="grid h-12 w-12 place-items-center rounded-xl font-display text-lg text-white" style={{ backgroundColor: accent }}>
@@ -165,7 +183,13 @@ function TableMenuPage() {
             <ul className="mt-2 divide-y divide-border">
               {orders.map((order) => (
                 <li key={order.id} className="flex items-center justify-between gap-3 py-2 text-xs">
-                  <span className="min-w-0"><span className="block">{order.code} · {order.items.map((item) => `${item.quantity}× ${item.name}`).join(", ")}</span><span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] ${order.status === "READY" ? "bg-emerald-50 text-emerald-700" : order.status === "CANCELLED" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"}`}>{order.status === "READY" ? "Pronto para servir" : order.status === "CANCELLED" ? "Cancelado" : (() => { const remaining = Math.max(0, new Date(order.created_date).getTime() + order.estimated_minutes * 60000 - clock); return remaining > 0 ? `Fica pronto em ${Math.ceil(remaining / 60000)} min · previsão ${new Date(clock + remaining).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "Deve estar pronto em breve"; })()}</span></span><span className="shrink-0">{brl(order.total_cents)}</span>
+                  <span className="min-w-0">
+                    <span className="block">{order.code} · {order.items.map((item) => `${item.quantity}× ${item.name}`).join(", ")}</span>
+                    <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] ${order.status === "READY" ? "bg-emerald-50 text-emerald-700" : order.status === "CANCELLED" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"}`}>
+                      {order.status === "READY" ? "Pronto para servir" : order.status === "CANCELLED" ? "Cancelado" : clock === null ? "Calculando previsão…" : (() => { const remaining = Math.max(0, new Date(order.created_date).getTime() + order.estimated_minutes * 60000 - clock); return remaining > 0 ? `Fica pronto em ${Math.ceil(remaining / 60000)} min · previsão ${new Date(clock + remaining).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "Deve estar pronto em breve"; })()}
+                    </span>
+                  </span>
+                  <span className="shrink-0">{brl(order.total_cents)}</span>
                 </li>
               ))}
             </ul>

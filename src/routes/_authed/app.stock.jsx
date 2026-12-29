@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import StockMovementDialog from "@/components/stock/StockMovementDialog";
 import ProductTechnicalSheet from "@/components/stock/ProductTechnicalSheet";
+import { ErrorState, LoadingState } from "@/components/common/QueryFeedback";
 
 export const Route = createFileRoute("/_authed/app/stock")({
   component: StockPage,
@@ -32,7 +33,7 @@ function StockPage() {
   const [sheetDialogOpen, setSheetDialogOpen] = useState(false);
   const [sheetProduct, setSheetProduct] = useState(null);
 
-  const { data } = useQuery({
+  const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: ["catalog", establishmentId],
     enabled: Boolean(establishmentId),
     queryFn: async () => {
@@ -81,7 +82,7 @@ function StockPage() {
   const outOfStockCount = data?.products?.filter((p) => p.track_stock && (p.stock_quantity || 0) <= 0).length ?? 0;
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="space-y-4">
       <PageHeader
         eyebrow="Inventário"
         title="Estoque"
@@ -96,7 +97,7 @@ function StockPage() {
         }
       />
 
-      <div className="flex-1 overflow-auto p-4 lg:p-6 space-y-4">
+      {isError ? <ErrorState title="Não foi possível carregar o estoque." message={error?.message} onRetry={refetch} /> : isPending ? <LoadingState label="Carregando produtos, categorias e fornecedores…" /> : <div className="space-y-4">
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="flex-1">
             <Input
@@ -132,8 +133,9 @@ function StockPage() {
           </Badge>
         </div>
 
-        <div className="rounded-xl border border-border bg-card overflow-hidden">
-          <Table>
+        <div className="overflow-hidden rounded-xl border border-border bg-card">
+          <div className="overflow-x-auto">
+          <Table className="min-w-[740px]">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-[40%]">Produto</TableHead>
@@ -213,8 +215,9 @@ function StockPage() {
               )}
             </TableBody>
           </Table>
+          </div>
         </div>
-      </div>
+      </div>}
 
       <StockMovementDialog
         open={movementDialogOpen}

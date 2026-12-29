@@ -5,6 +5,7 @@ import { brl, formatDateTime, subscriptionLabel } from "@/lib/format";
 import PageHeader from "@/components/common/PageHeader";
 import StatCard from "@/components/common/StatCard";
 import StatusPill from "@/components/common/StatusPill";
+import { ErrorState, LoadingState } from "@/components/common/QueryFeedback";
 
 export const Route = createFileRoute("/_authed/platform/dashboard")({
   component: PlatformDashboard,
@@ -12,7 +13,7 @@ export const Route = createFileRoute("/_authed/platform/dashboard")({
 });
 
 function PlatformDashboard() {
-  const { data } = useQuery({
+  const { data, isPending, isError, error, refetch } = useQuery({
     queryKey: ["platform-dashboard"],
     refetchInterval: 45000,
     queryFn: async () => {
@@ -46,11 +47,14 @@ function PlatformDashboard() {
         description="Base de clientes, receita recorrente e saúde das assinaturas."
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="MRR" value={brl(mrr)} hint="receita recorrente mensal" tone="primary" />
-        <StatCard label="ARR" value={brl(arr)} hint="projeção anual" />
-        <StatCard label="Organizações" value={data?.organizations?.length || 0} hint={`${data?.establishments?.length || 0} estabelecimentos`} />
-        <StatCard label="Em aberto" value={brl(overdueAmount)} hint={`${overdue.length} cobranças pendentes`} />
+      {isError && !data ? <ErrorState title="Não foi possível carregar a visão geral." message={error?.message} onRetry={refetch} /> : isPending ? <LoadingState label="Carregando os indicadores do Portal Central…" /> : null}
+
+      {!isError && !isPending && <>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="MRR" value={isPending ? "—" : brl(mrr)} hint="Receita recorrente mensal" tone="primary" />
+        <StatCard label="ARR" value={isPending ? "—" : brl(arr)} hint="Projeção anual" />
+        <StatCard label="Organizações" value={isPending ? "—" : data?.organizations?.length || 0} hint={isPending ? "Carregando base" : `${data?.establishments?.length || 0} estabelecimentos`} />
+        <StatCard label="Em aberto" value={isPending ? "—" : brl(overdueAmount)} hint={isPending ? "Carregando cobranças" : `${overdue.length} cobranças pendentes`} />
       </div>
 
       <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_1fr]">
@@ -102,19 +106,20 @@ function PlatformDashboard() {
       </div>
 
       <section className="mt-4 grid gap-3 sm:grid-cols-3">
-        <Link to="/platform/organizations" className="rounded-xl border border-border bg-card p-4 transition-transform hover:-translate-y-0.5">
+        <Link to="/platform/organizations" className="rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-muted/30">
           <p className="text-[13px] font-medium">Organizações</p>
           <p className="mt-1 text-[11px] text-muted-foreground">cadastrar cliente, suspender, reativar</p>
         </Link>
-        <Link to="/platform/subscriptions" className="rounded-xl border border-border bg-card p-4 transition-transform hover:-translate-y-0.5">
+        <Link to="/platform/subscriptions" className="rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-muted/30">
           <p className="text-[13px] font-medium">Assinaturas</p>
           <p className="mt-1 text-[11px] text-muted-foreground">ativar, renovar, cancelar</p>
         </Link>
-        <Link to="/platform/invoices" className="rounded-xl border border-border bg-card p-4 transition-transform hover:-translate-y-0.5">
+        <Link to="/platform/invoices" className="rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-muted/30">
           <p className="text-[13px] font-medium">Cobranças</p>
           <p className="mt-1 text-[11px] text-muted-foreground">financeiro SaaS e confirmação de pagamento</p>
         </Link>
       </section>
+      </>}
     </div>
   );
 }

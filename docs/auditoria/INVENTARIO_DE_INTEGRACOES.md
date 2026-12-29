@@ -1,44 +1,21 @@
-# INVENTARIO_DE_INTEGRACOES.md
+# Inventário de integrações
 
-# Inventário de Integrações Externas do MesaOS
+**Atualizado em:** 2026-12-15
+“Parcial” significa que há código, mas o fluxo completo não está comprovado.
 
-**Repositório:** https://github.com/iagorenan/Bar.2.0  
-**Data:** 2026-11-29
+## Integrações externas
 
-## Integrações Ativas
+| Integração | Implementação | Estado | Observações |
+|---|---|---|---|
+| iFood | `ifood.js`, `ifood-api.server.js`, `ifood-events.server.js`, `src/routes/api/integrations.$provider.js` | Parcial | Credenciais cifradas por estabelecimento, merchants, estado, eventos/webhook, importação idempotente de novos pedidos, aceite/preparo/pronto/despacho, reviews e Shipping para pedido iFood existente. Cancelamento e Shipping para pedido originado no MesaOS continuam pendentes. [Guia iFood](../integracoes/IFOOD.md). |
+| ConnectTEF | `connecttef*.js`, `src/routes/api/connecttef.$action.js` | Parcial | Smart POS/operações em fluxos específicos; exige credenciais e homologação. |
+| Resend | `resend.js`, `src/routes/api/resend.$action.js` | Parcial | Serviço presente; validar domínio e chave. |
+| Efí Pix SaaS | `saas-finance.js`, `efi-pix-transfer.js`, `efi-credentials.js` | Implementado no código; não homologado | Reserva/aprovação de comissão, envio Pix mTLS e consulta manual. Requer credenciais, chave de cifragem, certificado no runtime e chave Pix do pagador. Sem webhook de confirmação ou Pix real validado. |
+| Stripe | Dependências em `package.json` | Não confirmado | Dependência não comprova integração funcional. |
+| MySQL | `db.server.js`, schema e migrations | Implementado | Persistência e migrações do sistema. |
 
-| Integração | Arquivo | Estado | Observação |
-|------------|---------|--------|------------|
-| iFood | `src/lib/server/ifood.js` | Funcional | Conecta com API iFood |
-| ConnectTEF | `src/lib/server/connecttef-platform.js` | Parcial | Implementado (fase 01) |
-| Resend | `src/lib/server/resend.js` | Funcional | Email service |
-| Stripe | `src/lib/server/stripe.js` | Funcional | Pagamentos |
-| TanStack Start | `src/lib/server/start.js` | Funcional | SSR/SSG |
-| MySQL | `database/*` | Funcional | Banco de dados |
+## Regras
 
-## Integrações Simuladas
-
-| Integração | Arquivo | Estado | Observação |
-|------------|---------|--------|------------|
-| Impressão térmica | `src/lib/server/thermal.js` | Simulado | Dados mock |
-| KDS | `src/lib/server/kds.js` | Simulado | Fluxo simulado |
-| Delivery | `src/lib/server/delivery.js` | Parcial | Integração parcial |
-
-## Integrações Não Implementadas
-
-- Mercado Pago
-- PagSeguro
-- WooCommerce
-- Shopify
-- Google Maps
-- WhatsApp Business API
-- Facebook Pixel
-
-## Status de Integrações (Resumo)
-
-- **Funcional:** 8 (frontend + backend completo)
-- **Parcialmente funcional:** 3
-- **Simulado:** 2
-- **Não implementado:** 6
-
-**Observação:** Todas as integrações devem respeitar isolamento multi-tenant e valores em centavos.
+- Integrações de cliente devem validar `organization_id` e `establishment_id` no servidor.
+- Nunca registrar credenciais, tokens ou chaves em documentação/logs.
+- Diferenciar código implementado, configuração disponível e homologação efetiva.

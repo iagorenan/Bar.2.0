@@ -21,8 +21,10 @@ export function MfaPage() {
     setError("");
     setBusy(true);
     try {
-      await mesaApi.auth.verifyMfa(code);
-      window.location.href = returnTo;
+      const result = await mesaApi.auth.verifyMfa(code);
+      window.location.href = result?.must_change_password || result?.user?.must_change_password
+        ? `/change-password?returnTo=${encodeURIComponent(returnTo)}`
+        : returnTo;
     } catch (err) {
       setError(err.message || "Código inválido.");
       setBusy(false);
