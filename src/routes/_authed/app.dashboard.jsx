@@ -63,10 +63,10 @@ export default function DashboardPage() {
         description="O que está acontecendo na operação agora."
         action={
           <div className="flex flex-wrap gap-2">
-            <Link to="/app/pos" className="rounded-full bg-primary px-4 py-2 text-[13px] text-primary-foreground">
+            <Link to="/app/pos" className="inline-flex min-h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
               Abrir PDV
             </Link>
-            <Link to="/app/orders" className="rounded-full border border-border px-4 py-2 text-[13px]">
+            <Link to="/app/orders" className="inline-flex min-h-10 items-center rounded-lg border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               Ver pedidos
             </Link>
           </div>
@@ -74,7 +74,7 @@ export default function DashboardPage() {
       />
 
       {subscription && ["TRIALING", "PAST_DUE", "SUSPENDED", "PENDING"].includes(subscription.status) && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line-subtle bg-surface-subtle px-4 py-3">
           <p className="text-[13px] text-foreground/80">
             Assinatura <StatusPill map={subscriptionLabel} value={subscription.status} /> — próxima cobrança em{" "}
             {subscription.next_billing_at ? new Date(subscription.next_billing_at).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "—"}.
@@ -85,7 +85,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Recebido hoje" value={brl(revenue)} hint={`${payments.length} transações`} tone="primary" />
         <StatCard label="Pedidos hoje" value={orders.length} hint={`${openOrders.length} em andamento`} />
         <StatCard label="Ticket médio" value={brl(ticket)} hint="por transação confirmada" />
@@ -96,10 +96,10 @@ export default function DashboardPage() {
         />
       </div>
 
-      <div className="mt-8 grid gap-5 lg:grid-cols-[1.3fr_1fr]">
-        <section className="rounded-2xl border border-border/80 bg-card shadow-sm">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <h2 className="text-[13px] font-medium">Pedidos recentes</h2>
+      <div className="mt-8 grid gap-5 xl:grid-cols-[1.35fr_1fr]">
+        <section className="min-w-0 rounded-xl border border-line-subtle bg-card">
+          <div className="flex items-center justify-between gap-3 border-b border-line-subtle px-4 py-3.5 sm:px-5">
+            <h2 className="text-sm font-semibold">Pedidos recentes</h2>
             <Link to="/app/orders" className="text-[11px] text-muted-foreground hover:text-foreground">
               ver todos
             </Link>
@@ -109,22 +109,22 @@ export default function DashboardPage() {
               Nenhum pedido hoje ainda. Abra o PDV ou compartilhe o QR Code das mesas.
             </p>
           ) : (
-            <ul className="divide-y divide-border/70">
+              <ul className="divide-y divide-line-subtle">
               {orders.slice(0, 8).map((order) => (
-                <li key={order.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                <li key={order.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:flex-nowrap sm:px-5">
                   <div className="min-w-0">
-                    <p className="truncate text-[13px] font-medium">
+                    <p className="truncate text-sm font-medium">
                       {order.code} · {channelLabel[order.channel] || order.channel}
                       {order.table_label ? ` · ${order.table_label}` : ""}
                     </p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {formatTime(order.created_date)} · {order.items?.length || 0} itens ·{" "}
                       {order.customer_name || "sem identificação"}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     <StatusPill map={orderStatus} value={order.status} />
-                    <span className="num text-[13px]">{brl(order.total_cents)}</span>
+                    <span className="num text-sm font-medium">{brl(order.total_cents)}</span>
                   </div>
                 </li>
               ))}
@@ -132,24 +132,24 @@ export default function DashboardPage() {
           )}
         </section>
 
-        <section className="rounded-2xl border border-border/80 bg-card shadow-sm">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <h2 className="text-[13px] font-medium">Chamados das mesas</h2>
-            <span className="text-[11px] text-muted-foreground">{data?.calls?.length || 0} abertos</span>
+        <section className="min-w-0 rounded-xl border border-line-subtle bg-card">
+          <div className="flex items-center justify-between gap-3 border-b border-line-subtle px-4 py-3.5 sm:px-5">
+            <h2 className="text-sm font-semibold">Chamados das mesas</h2>
+            <span className="text-xs text-muted-foreground">{data?.calls?.length || 0} abertos</span>
           </div>
           {!data?.calls?.length ? (
             <p className="px-4 py-10 text-center text-[13px] text-muted-foreground">Nenhum chamado agora.</p>
           ) : (
-            <ul className="divide-y divide-border/70">
+              <ul className="divide-y divide-line-subtle">
               {data.calls.map((call) => (
-                <li key={call.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                <li key={call.id} className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
                   <div>
-                    <p className="text-[13px] font-medium">{call.table_label || "Mesa"}</p>
-                    <p className="text-[11px] text-muted-foreground">{callLabel[call.type]}</p>
+                    <p className="text-sm font-medium">{call.table_label || "Mesa"}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{callLabel[call.type]}</p>
                   </div>
                   <button
                     onClick={() => completeCall.mutate(call.id)}
-                    className="rounded-full border border-border px-3 py-1 text-[11px] hover:bg-secondary"
+                    className="min-h-9 rounded-lg border border-border px-3 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     atender
                   </button>
@@ -160,7 +160,7 @@ export default function DashboardPage() {
         </section>
       </div>
 
-      <section className="mt-4 rounded-xl border border-border bg-card px-4 py-3">
+      <section className="mt-4 rounded-lg border border-line-subtle bg-surface-subtle px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[12px] text-muted-foreground">
             Situação financeira dos pedidos de hoje:{" "}

@@ -25,7 +25,7 @@ export default function PortalStrip() {
               <p.icon className="h-4 w-4 text-primary" />
             </span>
             <div>
-              <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">{p.label}</p>
+              <p className="text-xs font-medium text-primary">{p.label}</p>
               <h3 className="mt-1.5 text-lg">{p.title}</h3>
               <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted-foreground">{p.body}</p>
             </div>

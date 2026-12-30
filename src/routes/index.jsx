@@ -5,19 +5,26 @@ import MarketingNav from "@/components/marketing/MarketingNav";
 import Hero from "@/components/marketing/Hero";
 import ModulesSection from "@/components/marketing/ModulesSection";
 import ChannelsSection from "@/components/marketing/ChannelsSection";
+import SegmentsSection from "@/components/marketing/SegmentsSection";
 import PortalStrip from "@/components/marketing/PortalStrip";
 import PlansSection from "@/components/marketing/PlansSection";
+import QuestionsSection from "@/components/marketing/QuestionsSection";
 import MarketingFooter from "@/components/marketing/MarketingFooter";
 import { ArrowRight } from "lucide-react";
 
 export const Route = createFileRoute("/")({
   component: LandingPage,
-  head: () => ({ meta: [
-    { title: "MesaOS | Gestão completa para restaurantes" },
-    { name: "description", content: "PDV, mesas, pedidos, cozinha, estoque, delivery, equipe e gestão SaaS em uma plataforma para restaurantes." },
-    { property: "og:title", content: "MesaOS | Gestão completa para restaurantes" },
-    { property: "og:description", content: "Organize a operação do restaurante em um só sistema: do salão ao delivery, com gestão por estabelecimento." },
-  ] }),
+  head: () => ({
+    meta: [
+      { title: "MesaOS | Gestão completa para restaurantes" },
+      { name: "description", content: "PDV, mesas, pedidos, cozinha, estoque, delivery, equipe e gestão SaaS em uma plataforma para restaurantes." },
+      { property: "og:type", content: "website" },
+      { property: "og:url", content: "https://mesasos.com.br/" },
+      { property: "og:title", content: "MesaOS | Gestão completa para restaurantes" },
+      { property: "og:description", content: "Organize a operação do restaurante em um só sistema: do salão ao delivery, com gestão por estabelecimento." },
+    ],
+    links: [{ rel: "canonical", href: "https://mesasos.com.br/" }],
+  }),
 });
 
 function LandingPage() {
@@ -41,7 +48,9 @@ function LandingPage() {
         <PortalStrip />
         <ModulesSection />
         <ChannelsSection />
+        <SegmentsSection />
         <PlansSection />
+        <QuestionsSection />
         <section className="border-t border-border/70">
           <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-6 px-5 py-20 text-center">
             <h2 className="max-w-2xl text-3xl leading-tight md:text-[2.6rem]">

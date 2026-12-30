@@ -18,6 +18,9 @@
     --secondary-foreground: 216 25% 20%;
     --muted: 210 18% 95%;
     --muted-foreground: 215 13% 43%;
+    --surface-subtle: 210 18% 96%;
+    --text-secondary: 215 13% 43%;
+    --border-subtle: 214 20% 90%;
     --accent: 169 36% 92%;
     --accent-foreground: 174 55% 20%;
     --destructive: 0 68% 42%;
@@ -37,6 +40,8 @@
     --chart-4: 258 48% 52%;
     --chart-5: 151 57% 30%;
     --radius: 0.625rem;
+    --layout-content-width: 88rem;
+    --layout-gutter: clamp(1rem, 3vw, 2rem);
     --font-heading: "Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
     --font-display: "Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
     --font-body: "Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
@@ -67,6 +72,9 @@
     --secondary-foreground: 210 20% 92%;
     --muted: 216 20% 17%;
     --muted-foreground: 214 14% 67%;
+    --surface-subtle: 216 20% 16%;
+    --text-secondary: 214 14% 67%;
+    --border-subtle: 216 18% 22%;
     --accent: 171 31% 21%;
     --accent-foreground: 169 50% 78%;
     --destructive: 0 62% 52%;

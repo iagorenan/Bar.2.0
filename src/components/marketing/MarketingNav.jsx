@@ -1,11 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
+import ThemeMenu from "@/components/common/ThemeMenu";
 
 const links = [
+  { label: "Produto", href: "#produto" },
   { label: "Recursos", href: "#recursos" },
-  { label: "Canais", href: "#canais" },
+  { label: "Segmentos", href: "#segmentos" },
   { label: "Planos", href: "#planos" },
+  { label: "Perguntas", href: "#perguntas" },
 ];
 
 export function Brand({ tone = "ink" }) {
@@ -52,6 +55,7 @@ export default function MarketingNav() {
           ))}
         </nav>
         <div className="hidden items-center gap-2 md:flex">
+          <ThemeMenu />
           <Link
             to="/login"
             className="rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-md"
@@ -64,6 +68,9 @@ export default function MarketingNav() {
           >
             Criar conta
           </Link>
+        </div>
+        <div className="md:hidden">
+          <ThemeMenu />
         </div>
         <button
           onClick={() => setOpen((v) => !v)}

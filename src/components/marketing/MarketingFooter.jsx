@@ -12,15 +12,17 @@ export default function MarketingFooter() {
           </p>
         </div>
         <div>
-          <p className="text-[10px] uppercase tracking-[0.2em] text-background/45">Produto</p>
+          <p className="text-xs font-medium text-background/60">Produto</p>
           <div className="mt-3 flex flex-col gap-2 text-[13px] text-background/75">
             <a href="#recursos" className="hover:text-background">Recursos</a>
             <a href="#canais" className="hover:text-background">Canais</a>
+            <a href="#segmentos" className="hover:text-background">Segmentos</a>
             <a href="#planos" className="hover:text-background">Planos</a>
+            <a href="#perguntas" className="hover:text-background">Perguntas</a>
           </div>
         </div>
         <div>
-          <p className="text-[10px] uppercase tracking-[0.2em] text-background/45">Acesso</p>
+          <p className="text-xs font-medium text-background/60">Acesso</p>
           <div className="mt-3 flex flex-col gap-2 text-[13px] text-background/75">
             <Link to="/login" className="hover:text-background">Entrar no sistema</Link>
             <Link to="/register" className="hover:text-background">Criar conta</Link>

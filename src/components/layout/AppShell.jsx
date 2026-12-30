@@ -9,6 +9,7 @@ import { staffRoleLabel } from "@/lib/format";
 import { getVisibleAppNav } from "@/lib/navigation";
 import { switchEstablishment } from "@/lib/server/workspace-switch";
 import { Button } from "@/components/ui/button";
+import ThemeMenu from "@/components/common/ThemeMenu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import SidebarNav from "./SidebarNav";
 import Onboarding from "./Onboarding";
@@ -115,6 +116,7 @@ export default function AppShell({ children }) {
           </div>
           <div className="flex min-w-0 items-center gap-3">
             <NavigationSearch groups={visibleNav} />
+            <ThemeMenu />
             <AccountMenu user={user} onLogout={logout} />
           </div>
         </header>
@@ -142,10 +144,11 @@ export default function AppShell({ children }) {
           </Sheet>
           <span className="min-w-0 flex-1 truncate text-sm font-medium" title={establishment?.name}>{establishment?.name || "MesaOS"}</span>
           <NavigationSearch groups={visibleNav} compact />
+          <ThemeMenu />
           <AccountMenu user={user} onLogout={logout} compact />
         </header>
 
-        <main id="main-content" tabIndex="-1" className="min-w-0 flex-1 bg-[linear-gradient(180deg,hsl(var(--muted)/0.42),transparent_18rem)] px-4 py-5 outline-none sm:px-6 lg:px-8 lg:py-8 xl:px-10">
+        <main id="main-content" tabIndex="-1" className="min-w-0 flex-1 bg-background px-4 py-5 outline-none sm:px-6 lg:px-8 lg:py-8 xl:px-10">
           <div className="mx-auto w-full max-w-7xl min-w-0">{children}</div>
         </main>
       </div>
