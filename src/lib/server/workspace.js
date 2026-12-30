@@ -63,10 +63,16 @@ export const createDiningTable = createServerFn({ method: "POST" })
     const service = context.getDatabase();
     const ctx = await memberContext(service, context.user.id, "tables");
     await requirePermission(service, ctx.me, "tables.create");
+    requireWorkspace(ctx);
+    return withTransaction(async (tx) => {
+      const establishment = await tx.entities.Establishment.get(ctx.establishmentId);
+      if (establishment.organization_id !== ctx.organizationId) throw fail("Estabelecimento fora da organização ativa.", 403);
+      const existingTables = await tx.entities.DiningTable.filter({ organization_id: ctx.organizationId, establishment_id: ctx.establishmentId });
+      if (existingTables.some((item) => String(item.label || "").trim().toLocaleLowerCase("pt-BR") === data.label.toLocaleLowerCase("pt-BR"))) throw fail("Já existe uma mesa com essa identificação.", 409);
      if (!ctx.organizationId || !ctx.establishmentId) throw fail("Seu usuário ainda não está vinculado a um estabelecimento.", 403);
-     const waiter = await service.entities.User.get(data.waiterId);
+     const waiter = await tx.entities.User.get(data.waiterId);
      if (!waiter || waiter.organization_id !== ctx.organizationId || waiter.establishment_id !== ctx.establishmentId || waiter.staff_role !== "WAITER" || waiter.status !== "active") throw fail("Garçom inválido ou fora do estabelecimento.", 400);
-     const table = await service.entities.DiningTable.create({
+     const table = await tx.entities.DiningTable.create({
       organization_id: ctx.organizationId,
       establishment_id: ctx.establishmentId,
       label: data.label,
@@ -77,7 +83,8 @@ export const createDiningTable = createServerFn({ method: "POST" })
       qr_token: crypto.randomUUID().replace(/-/g, ""),
       qr_revoked: false,
     });
-    return table;
+     return table;
+    });
   });
 
 export const updateDiningTable = createServerFn({ method: "POST" })
@@ -95,6 +102,8 @@ export const updateDiningTable = createServerFn({ method: "POST" })
     await requirePermission(db, ctx.me, "tables.update");
 
     return withTransaction(async (tx) => {
+      const establishment = await tx.entities.Establishment.get(ctx.establishmentId);
+      if (establishment.organization_id !== ctx.organizationId) throw fail("Estabelecimento fora da organização ativa.", 403);
       const table = await tx.entities.DiningTable.get(data.tableId);
       if (!table || table.organization_id !== ctx.organizationId || table.establishment_id !== ctx.establishmentId) throw fail("Mesa não encontrada neste estabelecimento.", 404);
 
@@ -433,18 +442,17 @@ export const createStaffOrder = createServerFn({ method: "POST" })
     if (!establishment || establishment.organization_id !== ctx.organizationId)
       throw fail("Estabelecimento não encontrado.", 403);
 
-    const { lines, subtotalCents } = await buildOrderLines(service, {
-      establishmentId: establishment.id,
+    if (Number(data.discountCents || 0) > 0) await requirePermission(service, ctx.me, "orders.discount");
+
+    return withTransaction(async (tx) => {
+    const lockedEstablishment = await tx.entities.Establishment.get(ctx.establishmentId);
+    if (lockedEstablishment.organization_id !== ctx.organizationId) throw fail("Estabelecimento fora da organização ativa.", 403);
+    const { lines, subtotalCents } = await buildOrderLines(tx, {
+      establishmentId: lockedEstablishment.id,
       channel: data.channel === "WAITER" ? "WAITER" : "POS",
       rawItems: data.items,
     });
-
     const discount = Math.min(Number(data.discountCents || 0), subtotalCents);
-    if (discount > 0) {
-      await requirePermission(service, ctx.me, "orders.discount");
-    }
-
-    return withTransaction(async (tx) => {
     let tab = null;
     if (data.tableId) {
       const table = await tx.entities.DiningTable.get(data.tableId);
@@ -453,8 +461,8 @@ export const createStaffOrder = createServerFn({ method: "POST" })
       tab = openTabs[0];
       if (!tab) {
         tab = await tx.entities.Tab.create({
-          organization_id: establishment.organization_id,
-          establishment_id: establishment.id,
+          organization_id: lockedEstablishment.organization_id,
+          establishment_id: lockedEstablishment.id,
           table_id: table.id,
           table_label: table.label,
           code: tabCode(),
@@ -470,8 +478,8 @@ export const createStaffOrder = createServerFn({ method: "POST" })
 
     const total = Math.max(0, subtotalCents - discount);
     const order = await tx.entities.Order.create({
-      organization_id: establishment.organization_id,
-      establishment_id: establishment.id,
+      organization_id: lockedEstablishment.organization_id,
+      establishment_id: lockedEstablishment.id,
       code: orderCode(),
       channel: data.channel,
       status: "CONFIRMED",

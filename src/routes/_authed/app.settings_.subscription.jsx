@@ -131,7 +131,7 @@ function SubscriptionPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusPill map={invoiceStatus} value={invoice.status} />
                     <span className="num text-[12.5px]">{brl(invoice.amount_cents)}</span>
-                    {invoice.status !== "PAID" && <><Button size="sm" variant="outline" disabled={busy} onClick={() => payInvoice(invoice.id, "pix")}>Pix</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => payInvoice(invoice.id, "boleto")}>Boleto</Button></>}
+                    {invoice.status !== "PAID" && <><Button size="sm" variant="outline" disabled={busy} onClick={() => payInvoice(invoice.id, "pix")}>Pix</Button><Button size="sm" variant="outline" disabled title="Emissão de boleto ainda não está disponível">Boleto indisponível</Button></>}
                   </div>
                 </li>
               ))}

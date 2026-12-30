@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getEffectivePermissions, hasPermission, requireAnyPermission, requireAllPermissions } from "../src/lib/server/authorization.js";
+import { isSessionUserActive } from "../src/lib/db.server.js";
 
 function dbFor(user, role = null, exceptions = []) {
   return {
@@ -14,6 +15,14 @@ function dbFor(user, role = null, exceptions = []) {
     },
   };
 }
+
+describe("sessões", () => {
+  it("rejeita usuário desativado ou bloqueado", () => {
+    expect(isSessionUserActive({ status: "inactive" })).toBe(false);
+    expect(isSessionUserActive({ status: "blocked" })).toBe(false);
+    expect(isSessionUserActive({ status: "active" })).toBe(true);
+  });
+});
 
 describe("authorization centralizado", () => {
   it("resolve permissões herdadas da função padrão", async () => {

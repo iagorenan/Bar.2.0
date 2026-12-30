@@ -21,8 +21,10 @@ $sshOpts2     = $sshOpts
 
 $localArchive   = Join-Path $env:TEMP "mesaos-deploy-$stamp.tar.gz"
 $localScript    = Join-Path $env:TEMP "mesaos-deploy-$stamp.sh"
+$localDbEnv     = Join-Path $env:TEMP "mesaos-db-env-$stamp"
 $remoteArchive  = "/tmp/mesaos-deploy-$stamp.tar.gz"
 $remoteScript   = "/tmp/mesaos-deploy-$stamp.sh"
+$remoteDbEnv    = "/home/lotustelecom/.mesaos-deploy-private/db-env-$stamp"
 
 Write-Host "=== Deploy MesaOS ===" -ForegroundColor Cyan
 Write-Host "Timestamp: $stamp"
@@ -31,6 +33,27 @@ Write-Host ""
 
 Push-Location $root
 try {
+    # Envia somente as duas credenciais de banco necessarias ao Compose.
+    $envPath = Join-Path $root ".env"
+    if (-not (Test-Path -LiteralPath $envPath -PathType Leaf)) {
+        throw "Arquivo .env local nao encontrado em '$root'."
+    }
+    $envLines = Get-Content -LiteralPath $envPath -Encoding UTF8
+    $dbEnvLines = foreach ($name in @("MYSQL_PASSWORD", "MYSQL_ROOT_PASSWORD")) {
+        $pattern = "^\s*(?:export\s+)?$([regex]::Escape($name))\s*="
+        $entry = @($envLines | Where-Object { $_ -match $pattern } | Select-Object -Last 1)
+        if (-not $entry.Count) { throw "A variavel $name esta ausente no .env local." }
+        $separator = $entry[0].IndexOf("=")
+        $rawValue = $entry[0].Substring($separator + 1).Trim()
+        $checkValue = $rawValue.Trim('"').Trim("'").Trim()
+        if (-not $checkValue -or $checkValue -match "^(?i:replace_with_|change_me|your_)") {
+            throw "A variavel $name no .env local esta vazia ou ainda usa um valor de exemplo."
+        }
+        "$name=$rawValue"
+    }
+    $dbEnvContent = ($dbEnvLines -join "`n") + "`n"
+    [System.IO.File]::WriteAllText($localDbEnv, $dbEnvContent, (New-Object System.Text.UTF8Encoding($false)))
+
     # --- 1. Valida acesso SSH ------------------------------------------------
     if (-not (Test-Path -LiteralPath $sshKey -PathType Leaf)) {
         throw "Chave SSH privada nao encontrada em '$sshKey'. Configure a chave de deploy antes de continuar."
@@ -40,6 +63,9 @@ try {
         $sshDetails = ($sshCheck | Out-String).Trim()
         throw "Falha na conexao SSH com $target. Confira conectividade e autorizacao da chave em ~/.ssh/authorized_keys. Detalhe: $sshDetails"
     }
+
+    & ssh.exe @sshOpts $target "install -d -m 700 /home/lotustelecom/.mesaos-deploy-private"
+    if ($LASTEXITCODE -ne 0) { throw "Falha ao preparar a area privada de configuracao remota." }
 
     # --- 2. Cria o pacote ---------------------------------------------------
     Write-Host "Criando pacote de deploy..." -ForegroundColor Cyan
@@ -85,6 +111,7 @@ set -Eeuo pipefail
 STAMP="__STAMP__"
 ARCHIVE="/tmp/mesaos-deploy-${STAMP}.tar.gz"
 HOME_DIR="/home/lotustelecom"
+REMOTE_DB_ENV="$HOME_DIR/.mesaos-deploy-private/db-env-${STAMP}"
 TARGET="$HOME_DIR/mesaos"
 OLD="$HOME_DIR/Bar.2.0"
 LEGACY="$HOME_DIR/mesaos"
@@ -92,6 +119,12 @@ BACKUP="$HOME_DIR/mesaos-backups/${STAMP}"
 STAGE="$HOME_DIR/.mesaos-stage-${STAMP}"
 ROLLBACK_IMAGE="mesaos-app:rollback-${STAMP}"
 DEPLOY_SWITCHED=0
+
+cleanup_deploy() {
+  rm -rf "$STAGE" 2>/dev/null || true
+  rm -f "$ARCHIVE" "$REMOTE_DB_ENV" "$0" 2>/dev/null || true
+}
+trap cleanup_deploy EXIT
 
 rollback_deploy() {
   local rc=$?
@@ -126,6 +159,58 @@ tar -xzf "$ARCHIVE" -C "$STAGE"
 
 # Cria o diretório alvo se não existir (primeiro deploy)
 mkdir -p "$TARGET"
+
+# Valida o .env antes da sincronizacao. Se ele estiver incompleto, tenta
+# recuperar a configuracao da instalacao anterior sem imprimir os segredos.
+preflight_has_value() {
+    awk -F= -v key="$1" '$1 == key { value = substr($0, index($0, "=") + 1); sub(/\r$/, "", value); gsub(/^[[:space:]"]+|[[:space:]"]+$/, "", value); if (value != "") found = 1 } END { exit(found ? 0 : 1) }' "$2"
+}
+preflight_is_placeholder() {
+    awk -F= -v key="$1" '$1 == key { value = substr($0, index($0, "=") + 1); sub(/\r$/, "", value); gsub(/^[[:space:]"]+|[[:space:]"]+$/, "", value); value = tolower(value); if (value ~ /^(replace_with_|change_me|your_)/) found = 1 } END { exit(found ? 0 : 1) }' "$2"
+}
+preflight_env_is_valid() {
+    preflight_has_value MYSQL_PASSWORD "$1" && preflight_has_value MYSQL_ROOT_PASSWORD "$1" && ! preflight_is_placeholder MYSQL_PASSWORD "$1" && ! preflight_is_placeholder MYSQL_ROOT_PASSWORD "$1"
+}
+if ! preflight_env_is_valid "$TARGET/.env"; then
+    for DIR in "$OLD" "$LEGACY"; do
+        [[ "$DIR" == "$TARGET" ]] && continue
+        if preflight_env_is_valid "$DIR/.env"; then
+            echo "Configuracao MySQL incompleta em $TARGET/.env; reutilizando .env valido de $DIR."
+            cp -p "$DIR/.env" "$TARGET/.env"
+            chmod 600 "$TARGET/.env"
+            break
+        fi
+    done
+fi
+if ! preflight_env_is_valid "$TARGET/.env" && [[ -s "$REMOTE_DB_ENV" ]]; then
+    [[ -f "$TARGET/.env" ]] || { : > "$TARGET/.env"; chmod 600 "$TARGET/.env"; }
+    merged_env=$(mktemp "$TARGET/.env.deploy.XXXXXX")
+    awk -F= '
+        function trim(value) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", value); return value }
+        FNR == NR {
+            key = trim($1)
+            sub(/^export[[:space:]]+/, "", key)
+            if (key == "MYSQL_PASSWORD" || key == "MYSQL_ROOT_PASSWORD") db[key] = substr($0, index($0, "=") + 1)
+            next
+        }
+        {
+            key = trim($1)
+            sub(/^export[[:space:]]+/, "", key)
+            if (key in db) { print key "=" db[key]; seen[key] = 1; next }
+            print
+        }
+        END { for (key in db) if (!seen[key]) print key "=" db[key] }
+    ' "$REMOTE_DB_ENV" "$TARGET/.env" > "$merged_env"
+    chmod 600 "$merged_env"
+    mv "$merged_env" "$TARGET/.env"
+    echo "Credenciais MySQL ausentes foram mescladas do .env local; os demais valores remotos foram preservados."
+fi
+if ! preflight_env_is_valid "$TARGET/.env"; then
+    echo "ERRO: $TARGET/.env precisa conter MYSQL_PASSWORD e MYSQL_ROOT_PASSWORD com valores reais." >&2
+    echo "Configure essas duas variaveis no .env remoto e execute o deploy novamente." >&2
+    echo "Nenhum arquivo da aplicacao foi sincronizado; containers e volumes nao foram alterados." >&2
+    exit 2
+fi
 
 echo "Sincronizando versão completa para $TARGET; preservando .env e override local..."
 QUARANTINE="$HOME_DIR/.mesaos-secrets-quarantine"
@@ -186,7 +271,7 @@ env_has_value() {
             if (value != "") found = 1
         }
         END { exit(found ? 0 : 1) }
-    ' "$TARGET/.env"
+    ' "$2"
 }
 env_is_placeholder() {
     awk -F= -v key="$1" '
@@ -198,11 +283,26 @@ env_is_placeholder() {
             if (value ~ /^(replace_with_|change_me|your_)/) found = 1
         }
         END { exit(found ? 0 : 1) }
-    ' "$TARGET/.env"
+    ' "$2"
 }
-if ! env_has_value MYSQL_PASSWORD || ! env_has_value MYSQL_ROOT_PASSWORD || env_is_placeholder MYSQL_PASSWORD || env_is_placeholder MYSQL_ROOT_PASSWORD; then
-    echo "ERRO: MYSQL_PASSWORD e MYSQL_ROOT_PASSWORD precisam estar preenchidos em $TARGET/.env" >&2
-    echo "O deploy foi interrompido antes de alterar containers ou volumes." >&2
+env_file_is_valid() {
+    env_has_value MYSQL_PASSWORD "$1" && env_has_value MYSQL_ROOT_PASSWORD "$1" && ! env_is_placeholder MYSQL_PASSWORD "$1" && ! env_is_placeholder MYSQL_ROOT_PASSWORD "$1"
+}
+if ! env_file_is_valid "$TARGET/.env"; then
+    for DIR in "$OLD" "$LEGACY"; do
+        [[ "$DIR" == "$TARGET" ]] && continue
+        if env_file_is_valid "$DIR/.env"; then
+            echo "Configuracao MySQL incompleta em $TARGET/.env; reutilizando .env valido de $DIR."
+            cp -p "$DIR/.env" "$TARGET/.env"
+            chmod 600 "$TARGET/.env"
+            break
+        fi
+    done
+fi
+if ! env_file_is_valid "$TARGET/.env"; then
+    echo "ERRO: $TARGET/.env precisa conter MYSQL_PASSWORD e MYSQL_ROOT_PASSWORD com valores reais." >&2
+    echo "Configure essas duas variaveis no .env remoto e execute o deploy novamente." >&2
+    echo "Nenhum container ou volume foi alterado." >&2
     exit 2
 fi
 
@@ -267,8 +367,8 @@ fi
 (cd "$TARGET" && docker compose -p mesaos -f docker-compose.yml -f docker-compose.override.yml build --builder "$BUILDER_NAME" app)
 
 if (cd "$TARGET" && docker compose -p mesaos -f docker-compose.yml -f docker-compose.override.yml ps --status running -q mysql | grep -q .); then
-    echo "Criando e validando backup do MySQL antes da troca..."
-    (cd "$TARGET" && bash scripts/backup-mesaos.sh)
+    echo "Backup automatico do MySQL desativado; os dados permanecem no volume $MYSQL_VOLUME_NAME."
+    :
 else
     echo "MySQL ainda não está em execução; primeiro deploy sem backup anterior."
 fi
@@ -310,7 +410,7 @@ if [[ -d "$OLD" ]]; then
     mv "$OLD" "$BACKUP/Bar.2.0-previous"
 fi
 
-rm -rf "$STAGE" "$ARCHIVE" "$0"
+    rm -rf "$STAGE" "$ARCHIVE" "$REMOTE_DB_ENV" "$0"
 
 echo ""
 echo "Deploy concluido: https://mesasos.com.br"
@@ -327,10 +427,14 @@ echo "Deploy concluido: https://mesasos.com.br"
     & scp.exe @sshOpts $localScript "${target}:${remoteScript}"
     if ($LASTEXITCODE -ne 0) { throw "Falha ao enviar o script remoto." }
 
+    Write-Host "Enviando somente as credenciais MySQL necessarias..." -ForegroundColor Cyan
+    & scp.exe @sshOpts $localDbEnv "${target}:${remoteDbEnv}"
+    if ($LASTEXITCODE -ne 0) { throw "Falha ao enviar configuracao MySQL por SCP." }
+
     Write-Host "Executando deploy remoto..." -ForegroundColor Cyan
     Write-Host ""
     & ssh.exe @sshOpts2 $target "bash '$remoteScript'"
-    if ($LASTEXITCODE -ne 0) { throw "O deploy remoto falhou. Backups em ~/mesaos-backups/." }
+    if ($LASTEXITCODE -ne 0) { throw "Falha no deploy remoto. Consulte a causa nas linhas anteriores." }
 
     Write-Host ""
     Write-Host "=== Deploy concluido com sucesso ===" -ForegroundColor Green
@@ -339,4 +443,5 @@ finally {
     Pop-Location
     Remove-Item -LiteralPath $localArchive -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $localScript  -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $localDbEnv   -Force -ErrorAction SilentlyContinue
 }

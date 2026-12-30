@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createEfiClient } from "../src/lib/server/efi-client.js";
-import { markSaaSWebhookProcessed, resolveEfiChargeStatus } from "../src/lib/server/saas-invoice.js";
+import { efiInvoiceTxid, markSaaSWebhookProcessed, resolveEfiChargeStatus } from "../src/lib/server/saas-invoice.js";
 
  describe("Efí SaaS — adapter", () => {
   it("recusa configuração sem credenciais", () => {
@@ -17,6 +17,13 @@ import { markSaaSWebhookProcessed, resolveEfiChargeStatus } from "../src/lib/ser
 });
 
 describe("Efí SaaS — status", () => {
+  it("gera um txid estável e compatível a partir do identificador da fatura", () => {
+    const first = efiInvoiceTxid("invoice-01234567-89ab-cdef-0123-456789abcdef");
+    expect(first).toBe(efiInvoiceTxid("invoice-01234567-89ab-cdef-0123-456789abcdef"));
+    expect(first).toMatch(/^m[a-zA-Z0-9]{1,34}$/);
+    expect(first.length).toBeLessThanOrEqual(35);
+  });
+
   it("mapeia confirmação e remoção sem usar valores monetários decimais", () => {
     expect(resolveEfiChargeStatus("CONCLUIDA")).toBe("paid");
     expect(resolveEfiChargeStatus("REMOVIDA_PELO_USUARIO_RECEBEDOR")).toBe("cancelled");

@@ -12,6 +12,7 @@
     "lint:fix": "eslint src test scripts --fix",
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run",
+    "test:mysql:integration": "vitest run test/mysql-tenant.integration.test.js",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "db:seed": "node scripts/seed.js",

@@ -40,13 +40,27 @@ export async function buildOrderLines(db, { establishmentId, channel, rawItems }
     const unit = priceFor(product, channel);
 
     const chosen = Array.isArray(raw?.addons) ? raw.addons.slice(0, 20).map(String) : [];
+    const selectedByGroup = new Map();
     const addons = chosen.map((name) => {
       for (const gid of product.addon_group_ids || []) {
         const item = (groupById.get(gid)?.items || []).find((i) => i.name === name);
-        if (item) return { name: item.name, price_cents: Number(item.price_cents || 0) };
+        if (item) {
+          selectedByGroup.set(gid, (selectedByGroup.get(gid) || 0) + 1);
+          return { name: item.name, price_cents: Number(item.price_cents || 0) };
+        }
       }
       throw fail(`Adicional inválido para ${product.name}.`);
     });
+
+    for (const groupId of product.addon_group_ids || []) {
+      const group = groupById.get(groupId);
+      if (!group) throw fail(`Grupo de adicionais indisponível para ${product.name}.`);
+      const selected = selectedByGroup.get(groupId) || 0;
+      const minimum = Math.max(0, Number(group.min_select || 0));
+      const maximum = Math.max(minimum, Number(group.max_select ?? 20));
+      if (selected < minimum) throw fail(`Selecione ao menos ${minimum} adicional(is) em ${group.name}.`);
+      if (selected > maximum) throw fail(`Selecione no máximo ${maximum} adicional(is) em ${group.name}.`);
+    }
 
     const addonTotal = addons.reduce((s, a) => s + a.price_cents, 0);
 

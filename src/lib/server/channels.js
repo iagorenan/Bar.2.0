@@ -5,6 +5,7 @@ import { buildOrderLines, cleanLines, commitStock, deliveryQuote, orderCode, res
 import { withTransaction } from "@/lib/db.server";
 import { createPixPayload } from "@/lib/server/pix-payload.server";
 import { requireTenantAccess } from "@/lib/server/entitlements";
+import { authorize } from "@/lib/server/authorization";
 import { requireUser } from "@/lib/auth-middleware";
 
 async function requirePublicTenantAccess(db, organizationId, moduleKey) {
@@ -378,7 +379,8 @@ export const getStorefrontPreview = createServerFn({ method: "POST" })
     const db = context.getDatabase();
     const user = await db.entities.User.get(context.user.id);
     const establishment = await db.entities.Establishment.get(data.establishmentId).catch(() => null);
-    if (!establishment || !user?.organization_id || establishment.organization_id !== user.organization_id || (user.staff_role !== "CLIENT_OWNER" && user.staff_role !== "CLIENT_ADMIN" && user.staff_role !== "MANAGER" && user.role !== "admin")) throw Object.assign(new Error("Forbidden."), { status: 403 });
+    if (!establishment || !user?.organization_id || establishment.organization_id !== user.organization_id) throw Object.assign(new Error("Forbidden."), { status: 403 });
+    if (user.role !== "admin") await authorize(db, user, "delivery.view");
     const catalog = await catalogFor(db, establishment.id, "DELIVERY");
     return { establishment: publicEstablishment(establishment), ...catalog, channel: "DELIVERY" };
   });
